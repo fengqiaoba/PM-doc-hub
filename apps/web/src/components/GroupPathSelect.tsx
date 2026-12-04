@@ -129,6 +129,7 @@ export function GroupPathSelect({
       <button
         ref={triggerRef}
         type="button"
+        data-no-cooldown
         onClick={() => setOpen((v) => !v)}
         className={`w-full min-h-[38px] px-3 py-1.5 rounded-[10px] border bg-white text-[13px] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
           open
@@ -166,6 +167,7 @@ export function GroupPathSelect({
           <div
             ref={menuRef}
             style={menuStyle}
+            data-no-cooldown
             className="max-h-[240px] overflow-y-auto p-1.5 rounded-[12px] border border-[#e5e2da] bg-white shadow-[0_18px_40px_-14px_rgba(28,25,23,0.18),0_2px_8px_rgba(28,25,23,0.06)] space-y-0.5"
           >
             <button

@@ -280,6 +280,7 @@ export function ProjectsPage() {
 
             <button
               type="button"
+              data-no-cooldown
               onClick={() => setFiltersOpen((v) => !v)}
               className={`btn-paper !px-2.5 ${
                 hasActiveFilter || filtersOpen
@@ -293,7 +294,10 @@ export function ProjectsPage() {
             </button>
 
             {/* Segmented Card / List Toggle */}
-            <div className="inline-flex h-[34px] p-0.5 rounded-[9px] border border-[#e5e2da] bg-[#faf9f6]">
+            <div
+              data-no-cooldown
+              className="inline-flex h-[34px] p-0.5 rounded-[9px] border border-[#e5e2da] bg-[#faf9f6]"
+            >
               <button
                 type="button"
                 title="卡片视图"

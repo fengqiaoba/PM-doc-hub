@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { CategoryItem, ProjectItem } from '@pm-doc-hub/shared';
 import { apiPatch } from '../lib/api';
+import { CategoryPathSelect } from './CategoryPathSelect';
 import { Modal } from './Modal';
 import { useToast } from './Toast';
 
@@ -95,18 +96,12 @@ export function VisibilityConfirmModal({
             <label className="block text-[12.5px] font-medium text-[#57534e]">
               公开广场所属业务分类（选填）
             </label>
-            <select
+            <CategoryPathSelect
+              categories={categories}
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="input-paper w-full"
-            >
-              <option value="">不归类</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              onChange={setCategoryId}
+              placeholder="不归类"
+            />
           </div>
         )}
       </div>

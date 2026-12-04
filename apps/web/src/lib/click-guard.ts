@@ -7,7 +7,8 @@ let installed = false;
  * - First click executes immediately with zero latency.
  * - Clicking the same button (or any remounted button sharing `data-cooldown-key`)
  *   or submitting the same form again within 2000ms is blocked.
- * - Elements with `data-no-cooldown` (e.g. modal/toast close buttons) are exempted.
+ * - Elements with `data-no-cooldown` (or inside a `[data-no-cooldown]` container,
+ *   e.g. modal/toast close buttons, tree expand/collapse controls, and dropdown pickers) are exempted.
  */
 export function installGlobalButtonCooldown(cooldownMs = BUTTON_COOLDOWN_MS): void {
   if (installed || typeof document === 'undefined') return;
@@ -27,7 +28,7 @@ export function installGlobalButtonCooldown(cooldownMs = BUTTON_COOLDOWN_MS): vo
 
       const control = target.closest('button, a[href*="/download"]');
       if (!(control instanceof HTMLElement)) return;
-      if (control.hasAttribute('data-no-cooldown')) return;
+      if (control.closest('[data-no-cooldown]')) return;
       if (control instanceof HTMLButtonElement && control.disabled) return;
 
       const now = Date.now();

@@ -92,6 +92,7 @@ export function DepartmentTree({
         >
           <button
             type="button"
+            data-no-cooldown
             onClick={(e) => {
               e.stopPropagation();
               if (hasChildren) toggle(node.id);
@@ -141,6 +142,7 @@ export function DepartmentTree({
             >
               <button
                 type="button"
+                data-no-cooldown
                 onClick={() => setOpenMenuId(isMenuOpen ? null : node.id)}
                 className="w-6 h-6 rounded-[7px] flex items-center justify-center hover:bg-white/90 text-[#57534e] hover:text-[#0f766e] cursor-pointer"
                 title="部门操作"
@@ -246,6 +248,7 @@ export function DepartmentTree({
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pt-2.5 pb-2 space-y-0.5">
         <button
           type="button"
+          data-no-cooldown
           onClick={() => onSelect('all')}
           className={`w-full h-[34px] flex items-center gap-2 px-2.5 rounded-[10px] text-[13px] transition-colors cursor-pointer ${
             !selectedId || selectedId === 'all'

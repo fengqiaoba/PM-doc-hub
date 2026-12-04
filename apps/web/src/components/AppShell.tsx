@@ -236,6 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <button
               type="button"
+              data-no-cooldown
               onClick={() => setMobileNavOpen(true)}
               className="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-[#57534e] hover:bg-[#efede8] cursor-pointer"
               aria-label="打开主导航"
@@ -331,6 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="absolute right-0 top-1/2 -translate-y-1/2 z-20 shrink-0" ref={userMenuRef}>
                 <button
                   type="button"
+                  data-no-cooldown
                   onClick={() => setUserMenuOpen((v) => !v)}
                   className="h-[36px] flex items-center gap-2 pl-1.5 pr-2.5 rounded-[10px] hover:bg-[#efede8] transition-colors cursor-pointer"
                 >
@@ -406,6 +408,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="pt-2.5 border-t border-[#ece9e1] w-full">
             <button
               type="button"
+              data-no-cooldown
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? '展开导航' : '收起导航'}
               className={`flex items-center text-[12.5px] text-[#57534e] hover:bg-[#efede8] hover:text-[#1c1917] transition-colors cursor-pointer ${
@@ -443,6 +446,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </div>
                 <button
                   type="button"
+                  data-no-cooldown
                   onClick={() => setMobileNavOpen(false)}
                   className="p-1.5 rounded-lg text-[#57534e] hover:bg-[#efede8] cursor-pointer"
                 >

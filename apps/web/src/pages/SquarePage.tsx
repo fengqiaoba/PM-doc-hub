@@ -201,7 +201,12 @@ export function SquarePage() {
           <h1 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1c1917] shrink-0">
             公开广场
           </h1>
-          <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="业务端切换">
+          <div
+            className="flex items-center gap-1.5 flex-wrap"
+            role="tablist"
+            aria-label="业务端切换"
+            data-no-cooldown
+          >
             <button
               type="button"
               role="tab"
@@ -242,7 +247,10 @@ export function SquarePage() {
 
       {/* Row 2: Two-Column Body */}
       <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[232px_minmax(0,1fr)] overflow-hidden">
-        <aside className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1] bg-[#fcfbf9]">
+        <aside
+          data-no-cooldown
+          className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1] bg-[#fcfbf9]"
+        >
           <div className="p-2.5 border-b border-[#ece9e1]">
             <div className="relative">
               <Search className="w-[13px] h-[13px] text-[#9a948a] absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -295,7 +303,10 @@ export function SquarePage() {
         {/* Right Gallery */}
         <div className="flex flex-col min-w-0 min-h-0 bg-white">
           <div className="h-[48px] shrink-0 px-5 border-b border-[#ece9e1] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 text-[13px] text-[#57534e] min-w-0 overflow-hidden">
+            <div
+              data-no-cooldown
+              className="flex items-center gap-1.5 text-[13px] text-[#57534e] min-w-0 overflow-hidden"
+            >
               {currentPath.length === 0 ? (
                 <span className="font-semibold text-[#1c1917] truncate">全部公开原型</span>
               ) : (

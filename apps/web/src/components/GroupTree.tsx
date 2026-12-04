@@ -183,6 +183,7 @@ export function GroupTree({
         >
           <button
             type="button"
+            data-no-cooldown
             onClick={(e) => {
               e.stopPropagation();
               if (hasChildren) toggleExpand(node.id);
@@ -237,6 +238,7 @@ export function GroupTree({
           >
             <button
               type="button"
+              data-no-cooldown
               onClick={() => {
                 setOpenMenuId(null);
                 setNewName('');
@@ -250,6 +252,7 @@ export function GroupTree({
             </button>
             <button
               type="button"
+              data-no-cooldown
               onClick={() => setOpenMenuId(isMenuOpen ? null : node.id)}
               className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
               title="更多操作"
@@ -391,6 +394,7 @@ export function GroupTree({
       <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pt-2.5 pb-2 space-y-1">
         <button
           type="button"
+          data-no-cooldown
           onClick={() => onSelect('all')}
           className={`w-full h-[38px] flex items-center gap-2 px-3 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
             selectedGroupId === 'all' || !selectedGroupId
@@ -414,6 +418,7 @@ export function GroupTree({
         {ungroupedCount > 0 && (
           <button
             type="button"
+            data-no-cooldown
             onClick={() => onSelect('ungrouped')}
             className={`w-full h-[38px] flex items-center gap-2 px-3 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
               selectedGroupId === 'ungrouped'
