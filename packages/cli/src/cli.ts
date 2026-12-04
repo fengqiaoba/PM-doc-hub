@@ -500,6 +500,11 @@ async function handleStatus(
       console.log(`   ⚠️ 本地文件异常: ${assetError}`);
       continue;
     }
+    if (assets.prototype.autoResolvedFrom) {
+      console.log(
+        `   🔁 检测到新修订入口: ${assets.prototype.autoResolvedFrom} → ${assets.prototype.relPath}${assets.prototype.detectedVersion ? ` (${assets.prototype.detectedVersion})` : ''}`,
+      );
+    }
 
     for (const [targetName] of targets) {
       const remote = statusMap.get(targetName);

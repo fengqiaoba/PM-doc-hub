@@ -58,34 +58,82 @@ export async function pushSingleProject(
   const groupPath = resolveEffectiveGroupPath(resolvedDir, manifest, ctx.config.workspaceRoot);
   const assets = collectProjectAssets(resolvedDir, manifest);
 
-  const protoVersion = (options.protoVer || manifest.versions.prototype || 'v1.0').trim();
+  let manifestChanged = false;
+  if (assets.prototype.autoResolvedFrom && assets.prototype.relPath !== manifest.prototype) {
+    manifest.prototype = assets.prototype.relPath;
+    manifestChanged = true;
+  }
+
+  // Check whether PRD / Changelog files changed relative to any target's last synced state
+  const anyStateReqChanged =
+    assets.requirements !== null &&
+    ctx.targets.some(([tName]) => {
+      const st = ctx.state.projects[`${manifest.syncKey}::${tName}`];
+      return Boolean(st && st.requirementsHash !== assets.requirements!.hash);
+    });
+  const anyStateIterChanged =
+    assets.iteration !== null &&
+    ctx.targets.some(([tName]) => {
+      const st = ctx.state.projects[`${manifest.syncKey}::${tName}`];
+      return Boolean(st && st.iterationHash !== assets.iteration!.hash);
+    });
+
+  const autoProtoVer =
+    assets.prototype.autoResolvedFrom && assets.prototype.detectedVersion
+      ? assets.prototype.detectedVersion
+      : '';
+  const protoVersion = (
+    options.protoVer ||
+    autoProtoVer ||
+    manifest.versions.prototype ||
+    'v1.0'
+  ).trim();
+
+  const autoReqVer =
+    anyStateReqChanged && assets.requirements?.detectedVersion
+      ? assets.requirements.detectedVersion
+      : '';
   const reqVersion = assets.requirements
     ? (
         options.reqVer ||
+        autoReqVer ||
         manifest.versions.requirements ||
         assets.requirements.detectedVersion ||
         'v1.0'
       ).trim()
     : '';
+
+  const autoIterVer =
+    anyStateIterChanged && assets.iteration?.detectedVersion
+      ? assets.iteration.detectedVersion
+      : '';
   const iterVersion = assets.iteration
     ? (
         options.iterVer ||
+        autoIterVer ||
         manifest.versions.iteration ||
         assets.iteration.detectedVersion ||
         'v1.0'
       ).trim()
     : '';
 
-  let manifestChanged = false;
-  if (options.protoVer && options.protoVer !== manifest.versions.prototype) {
+  if (protoVersion !== manifest.versions.prototype && (options.protoVer || autoProtoVer)) {
     manifest.versions.prototype = protoVersion;
     manifestChanged = true;
   }
-  if (options.reqVer && assets.requirements && options.reqVer !== manifest.versions.requirements) {
+  if (
+    assets.requirements &&
+    reqVersion !== manifest.versions.requirements &&
+    (options.reqVer || autoReqVer)
+  ) {
     manifest.versions.requirements = reqVersion;
     manifestChanged = true;
   }
-  if (options.iterVer && assets.iteration && options.iterVer !== manifest.versions.iteration) {
+  if (
+    assets.iteration &&
+    iterVersion !== manifest.versions.iteration &&
+    (options.iterVer || autoIterVer)
+  ) {
     manifest.versions.iteration = iterVersion;
     manifestChanged = true;
   }

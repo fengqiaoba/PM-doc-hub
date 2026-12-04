@@ -247,4 +247,114 @@ describe('pm-sync incremental push & pull engine', () => {
     expect(fs.readFileSync(path.join(projDir, 'index.html'), 'utf8')).toBe('<h1>remote v2</h1>');
     expect(fs.readFileSync(path.join(projDir, 'prd.md'), 'utf8')).toBe('# 远端最新 PRD');
   });
+
+  it('auto-detects renamed top-level revision HTML and updated Markdown header versions', async () => {
+    const ws = makeTempDir('pm-sync-rename-');
+    const projDir = path.join(ws, '自然源智趣数店', '桌面收银机', '售卖', '售卖收押');
+    fs.mkdirSync(projDir, { recursive: true });
+    fs.writeFileSync(path.join(projDir, '售卖收押-R1.1.10.html'), '<h1>R1.1.10</h1>', 'utf8');
+    fs.writeFileSync(
+      path.join(projDir, 'prd.md'),
+      '# 售卖收押\n\n> 需求编号：REQ-01｜文档修订：D10｜日期：2026-11-16\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(projDir, '迭代版本说明.md'),
+      '# 迭代说明\n\n> 修订：R11｜日期：2026-11-18\n',
+      'utf8',
+    );
+
+    saveManifest(projDir, {
+      version: 1,
+      syncKey: 'proj_rename01',
+      name: '售卖收押',
+      groupPathMode: 'auto',
+      prototype: './售卖收押-R1.1.10.html',
+      requirements: './prd.md',
+      iteration: './迭代版本说明.md',
+      versions: { prototype: 'R1.1.10', requirements: 'D10', iteration: 'R11' },
+      targets: {},
+    });
+
+    const config: GlobalSyncConfig = {
+      workspaceRoot: ws,
+      targets: {
+        local: { url: 'http://localhost:3080', token: 'pmh_local_test', enabled: true },
+      },
+    };
+    const state: SyncState = { projects: {} };
+    const statusStore: SyncStatusResponse = {
+      user: {
+        id: 'u1',
+        username: 'admin',
+        displayName: '管理员',
+        usedBytes: 0,
+        quotaBytes: 500 * 1024 * 1024,
+      },
+      projects: [],
+    };
+    const upsertPayloads: Array<Parameters<PmSyncClient['upsertProject']>[0]> = [];
+
+    const clientFactory = () =>
+      ({
+        getProjectPreviewUrl: (id: string) => `http://localhost:3080/p/${id}/`,
+        getStatus: async () => statusStore,
+        ensureGroupPath: async () => 'grp-1',
+        upsertProject: async (payload: Parameters<PmSyncClient['upsertProject']>[0]) => {
+          upsertPayloads.push(payload);
+          const existing = statusStore.projects.find((p) => p.syncKey === payload.syncKey);
+          const now = new Date().toISOString();
+          if (existing) {
+            existing.currentRevisionNumber += 1;
+            if (payload.prototypeVersion) existing.prototypeVersion = payload.prototypeVersion;
+            if (payload.prdVersion) existing.prdVersion = payload.prdVersion;
+            if (payload.changelogVersion) existing.changelogVersion = payload.changelogVersion;
+            return {
+              action: 'updated' as const,
+              projectId: existing.id,
+              revisionNumber: existing.currentRevisionNumber,
+              updatedAt: now,
+            };
+          }
+          return { action: 'created' as const, projectId: 'loc-9', revisionNumber: 1, updatedAt: now };
+        },
+        patchProjectMeta: async (id: string) => ({ id, updatedAt: new Date().toISOString() }),
+      }) as unknown as PmSyncClient;
+
+    const targets = selectTargets(config);
+    await pushSingleProject(projDir, { config, state, targets, clientFactory });
+
+    // Simulate user releasing R1.1.11 (delete old HTML, add new HTML, bump PRD & changelog headers)
+    fs.unlinkSync(path.join(projDir, '售卖收押-R1.1.10.html'));
+    fs.writeFileSync(path.join(projDir, '售卖收押-R1.1.11.html'), '<h1>R1.1.11</h1>', 'utf8');
+    fs.writeFileSync(
+      path.join(projDir, 'prd.md'),
+      '# 售卖收押\n\n> 需求编号：REQ-01｜文档修订：D11｜日期：2026-12-04\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(projDir, '迭代版本说明.md'),
+      '# 迭代说明\n\n> 修订：R12｜日期：2026-12-04\n',
+      'utf8',
+    );
+
+    const res2 = await pushSingleProject(projDir, { config, state, targets, clientFactory });
+    expect(res2.outcomes[0]?.status).toBe('updated');
+    expect(upsertPayloads[1]?.prototype?.fileName).toBe('售卖收押-R1.1.11.html');
+    expect(upsertPayloads[1]?.prototypeVersion).toBe('R1.1.11');
+    expect(upsertPayloads[1]?.prdVersion).toBe('D11');
+    expect(upsertPayloads[1]?.changelogVersion).toBe('R12');
+
+    const updatedManifest = loadManifest(projDir);
+    expect(updatedManifest.prototype).toBe('./售卖收押-R1.1.11.html');
+    expect(updatedManifest.versions).toEqual({
+      prototype: 'R1.1.11',
+      requirements: 'D11',
+      iteration: 'R12',
+    });
+
+    // Immediate next push skips cleanly
+    const res3 = await pushSingleProject(projDir, { config, state, targets, clientFactory });
+    expect(res3.outcomes[0]?.status).toBe('skipped');
+  });
 });

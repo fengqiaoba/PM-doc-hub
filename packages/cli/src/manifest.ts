@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { packagePrototypeForUpload, sha256Buffer } from './archiver.js';
+import { isIcloudPlaceholderName, packagePrototypeForUpload, sha256Buffer } from './archiver.js';
 import { DEFAULT_IGNORE_DIRS } from './config.js';
-import { extractVersionFromText } from './scanner.js';
 
 export const MANIFEST_FILENAME = '.pm-sync.json';
 
@@ -26,6 +25,9 @@ export interface ProjectManifest {
 
 export interface CollectedPrototypeAsset {
   absPath: string;
+  relPath: string;
+  autoResolvedFrom: string | null;
+  detectedVersion: string;
   kind: 'file' | 'dir';
   fileName: string;
   mimeType: string;
@@ -49,6 +51,53 @@ export interface CollectedProjectAssets {
 
 export function generateSyncKey(): string {
   return `proj_${crypto.randomBytes(4).toString('hex')}`;
+}
+
+export function extractRevisionFromFileName(fileName: string): string {
+  const stem = fileName.replace(/\.(html?|zip|rar|md|markdown)$/i, '');
+  const match = stem.match(/(?:[-_\s(（]|^)([RVDrvd]\d+(?:\.\d+){0,3})(?=[)）\s]|$)/);
+  return match?.[1] ?? '';
+}
+
+function splitHtmlPrefixAndVersion(fileName: string): { prefix: string; version: string } | null {
+  if (!/\.html?$/i.test(fileName)) return null;
+  const stem = fileName.replace(/\.html?$/i, '');
+  const match = stem.match(/^(.*?)[-_\s]([RVrv]\d+(?:\.\d+){0,3})$/);
+  if (!match || !match[1] || !match[2]) return null;
+  return { prefix: match[1].trim(), version: match[2] };
+}
+
+function parseVersionTuple(ver: string): number[] | null {
+  const m = ver.match(/^[A-Za-z]?(\d+(?:\.\d+){0,3})$/);
+  if (!m || !m[1]) return null;
+  return m[1].split('.').map((n) => Number(n));
+}
+
+export function compareRevisionStrings(a: string, b: string): number {
+  const ta = parseVersionTuple(a);
+  const tb = parseVersionTuple(b);
+  if (!ta || !tb) return a.localeCompare(b);
+  const len = Math.max(ta.length, tb.length);
+  for (let i = 0; i < len; i += 1) {
+    const va = ta[i] ?? 0;
+    const vb = tb[i] ?? 0;
+    if (va !== vb) return va - vb;
+  }
+  return 0;
+}
+
+export function extractDocHeaderVersion(content: string, kind: 'prd' | 'changelog'): string {
+  const header = content.split(/\r?\n/).slice(0, 18).join('\n');
+  if (kind === 'prd') {
+    const match = header.match(
+      /(?:文档修订|需求修订|当前文档修订|当前需求修订)\s*[：:]\s*([A-Za-z]?\d+(?:\.\d+){0,3})/,
+    );
+    return match?.[1] ?? '';
+  }
+  const match = header.match(
+    /(?:修订号|当前修订|迭代修订|修订)\s*[：:]\s*([A-Za-z]?\d+(?:\.\d+){0,3})/,
+  );
+  return match?.[1] ?? '';
 }
 
 export function loadManifest(projectDir: string): ProjectManifest {
@@ -158,7 +207,110 @@ function assertFileDownloadedFromIcloud(targetPath: string): void {
   }
 }
 
-function readDocAsset(projectDir: string, relPath: string | null): CollectedDocAsset | null {
+function formatRelativePosix(projectDir: string, absPath: string): string {
+  const rel = path.relative(path.resolve(projectDir), absPath).replace(/\\/g, '/');
+  return rel.startsWith('.') ? rel : `./${rel}`;
+}
+
+function resolvePrototypeEntry(
+  projectDir: string,
+  configuredRel: string,
+): { absPath: string; relPath: string; autoResolvedFrom: string | null } {
+  const configuredAbs = path.resolve(projectDir, configuredRel);
+  assertFileDownloadedFromIcloud(configuredAbs);
+
+  const isHtmlConfigured = /\.html?$/i.test(configuredRel);
+  const parentDir = path.dirname(configuredAbs);
+  const configuredBase = path.basename(configuredAbs);
+  const parsedCurrent = splitHtmlPrefixAndVersion(configuredBase);
+
+  // Case 1: Configured HTML still exists -> check only for a strictly newer revision with identical prefix
+  if (fs.existsSync(configuredAbs)) {
+    if (isHtmlConfigured && parsedCurrent && fs.existsSync(parentDir)) {
+      const siblings = fs
+        .readdirSync(parentDir, { withFileTypes: true })
+        .filter((e) => e.isFile() && !e.name.startsWith('.') && !isIcloudPlaceholderName(e.name));
+      let bestName: string | null = null;
+      let bestVer = parsedCurrent.version;
+      for (const s of siblings) {
+        const parsed = splitHtmlPrefixAndVersion(s.name);
+        if (!parsed || parsed.prefix !== parsedCurrent.prefix) continue;
+        if (compareRevisionStrings(parsed.version, bestVer) > 0) {
+          bestVer = parsed.version;
+          bestName = s.name;
+        }
+      }
+      if (bestName) {
+        const nextAbs = path.join(parentDir, bestName);
+        return {
+          absPath: nextAbs,
+          relPath: formatRelativePosix(projectDir, nextAbs),
+          autoResolvedFrom: configuredRel,
+        };
+      }
+    }
+    return { absPath: configuredAbs, relPath: configuredRel, autoResolvedFrom: null };
+  }
+
+  // Case 2: Configured HTML was replaced by a renamed new-revision HTML in the same directory
+  if (isHtmlConfigured && fs.existsSync(parentDir) && fs.statSync(parentDir).isDirectory()) {
+    const htmlCandidates = fs
+      .readdirSync(parentDir, { withFileTypes: true })
+      .filter(
+        (e) =>
+          e.isFile() &&
+          !e.name.startsWith('.') &&
+          !isIcloudPlaceholderName(e.name) &&
+          /\.html?$/i.test(e.name),
+      )
+      .map((e) => {
+        const full = path.join(parentDir, e.name);
+        const parsed = splitHtmlPrefixAndVersion(e.name);
+        const samePrefix = Boolean(parsedCurrent && parsed && parsed.prefix === parsedCurrent.prefix);
+        return {
+          name: e.name,
+          full,
+          parsed,
+          samePrefix,
+          mtimeMs: fs.statSync(full).mtimeMs,
+        };
+      });
+
+    if (htmlCandidates.length === 1) {
+      const chosen = htmlCandidates[0]!;
+      return {
+        absPath: chosen.full,
+        relPath: formatRelativePosix(projectDir, chosen.full),
+        autoResolvedFrom: configuredRel,
+      };
+    }
+
+    const prefixMatches = htmlCandidates.filter((c) => c.samePrefix);
+    if (prefixMatches.length > 0) {
+      prefixMatches.sort((a, b) => {
+        if (a.parsed && b.parsed) {
+          const cmp = compareRevisionStrings(b.parsed.version, a.parsed.version);
+          if (cmp !== 0) return cmp;
+        }
+        return b.mtimeMs - a.mtimeMs;
+      });
+      const chosen = prefixMatches[0]!;
+      return {
+        absPath: chosen.full,
+        relPath: formatRelativePosix(projectDir, chosen.full),
+        autoResolvedFrom: configuredRel,
+      };
+    }
+  }
+
+  throw new Error(`找不到原型路径: ${configuredRel} (${configuredAbs})`);
+}
+
+function readDocAsset(
+  projectDir: string,
+  relPath: string | null,
+  kind: 'prd' | 'changelog',
+): CollectedDocAsset | null {
   if (!relPath) return null;
   const absPath = path.resolve(projectDir, relPath);
   assertFileDownloadedFromIcloud(absPath);
@@ -167,12 +319,15 @@ function readDocAsset(projectDir: string, relPath: string | null): CollectedDocA
   }
   const buffer = fs.readFileSync(absPath);
   const fileName = path.basename(absPath);
+  const text = buffer.toString('utf8');
+  const detectedVersion =
+    extractDocHeaderVersion(text, kind) || extractRevisionFromFileName(fileName);
   return {
     absPath,
     fileName,
     buffer,
     hash: sha256Buffer(buffer),
-    detectedVersion: extractVersionFromText(fileName),
+    detectedVersion,
   };
 }
 
@@ -180,26 +335,24 @@ export function collectProjectAssets(
   projectDir: string,
   manifest: ProjectManifest,
 ): CollectedProjectAssets {
-  const absProto = path.resolve(projectDir, manifest.prototype);
-  assertFileDownloadedFromIcloud(absProto);
-  if (!fs.existsSync(absProto)) {
-    throw new Error(`找不到原型路径: ${manifest.prototype} (${absProto})`);
-  }
-
-  const stat = fs.statSync(absProto);
+  const resolvedProto = resolvePrototypeEntry(projectDir, manifest.prototype);
+  const stat = fs.statSync(resolvedProto.absPath);
   const kind: 'dir' | 'file' = stat.isDirectory() ? 'dir' : 'file';
-  const packed = packagePrototypeForUpload(absProto, kind);
+  const packed = packagePrototypeForUpload(resolvedProto.absPath, kind);
 
   return {
     prototype: {
-      absPath: absProto,
+      absPath: resolvedProto.absPath,
+      relPath: resolvedProto.relPath,
+      autoResolvedFrom: resolvedProto.autoResolvedFrom,
+      detectedVersion: extractRevisionFromFileName(path.basename(resolvedProto.absPath)),
       kind,
       fileName: packed.fileName,
       mimeType: packed.mimeType,
       buffer: packed.buffer,
       hash: packed.contentHash,
     },
-    requirements: readDocAsset(projectDir, manifest.requirements),
-    iteration: readDocAsset(projectDir, manifest.iteration),
+    requirements: readDocAsset(projectDir, manifest.requirements, 'prd'),
+    iteration: readDocAsset(projectDir, manifest.iteration, 'changelog'),
   };
 }
