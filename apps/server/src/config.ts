@@ -23,6 +23,7 @@ export interface AppConfig {
   backupRetentionCount: number;
   chromePath: string | null;
   previewTimeoutMs: number;
+  previewConcurrency: number;
   webDistDir: string;
 }
 
@@ -111,6 +112,9 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     backupRetentionCount: overrides.backupRetentionCount ?? Math.max(1, Number(env.BACKUP_RETENTION_COUNT || 7)),
     chromePath: overrides.chromePath ?? (env.CHROME_PATH?.trim() || null),
     previewTimeoutMs: overrides.previewTimeoutMs ?? Math.max(3000, Number(env.PREVIEW_TIMEOUT_MS || 15000)),
+    previewConcurrency:
+      overrides.previewConcurrency ??
+      Math.min(8, Math.max(1, Math.floor(Number(env.PREVIEW_CONCURRENCY || 3) || 3))),
     webDistDir,
   };
 }

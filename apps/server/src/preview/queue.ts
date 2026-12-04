@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import mime from 'mime-types';
-import puppeteer from 'puppeteer-core';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import type { AppConfig } from '../config.js';
 import type { AppDatabase } from '../db/index.js';
 import { projects } from '../db/schema.js';
@@ -21,6 +21,9 @@ const CANDIDATE_CHROME_PATHS = [
   '/usr/bin/google-chrome-stable',
 ];
 
+const DEFAULT_IDLE_BROWSER_CLOSE_MS = 15_000;
+const DISPOSE_WAIT_MS = 3_000;
+
 export function resolveChromeExecutable(configuredPath: string | null): string | null {
   if (configuredPath && fs.existsSync(configuredPath)) {
     return configuredPath;
@@ -33,21 +36,47 @@ export function resolveChromeExecutable(configuredPath: string | null): string |
   return null;
 }
 
-interface PreviewJob {
+export interface PreviewJob {
   projectId: string;
   entryFile: string;
+}
+
+export interface PreviewQueueLogger {
+  info: (obj: Record<string, unknown> | string, msg?: string) => void;
+  warn: (obj: Record<string, unknown> | string, msg?: string) => void;
+}
+
+export interface PreviewCaptureQueueOptions {
+  logger?: PreviewQueueLogger;
+  idleBrowserCloseMs?: number;
+  captureHandler?: (job: PreviewJob) => Promise<void>;
 }
 
 export class PreviewCaptureQueue {
   private readonly queue: PreviewJob[] = [];
   private readonly queuedIds = new Set<string>();
-  private running = false;
+  private readonly inFlightIds = new Set<string>();
+  private readonly pendingRequeue = new Map<string, string>();
+  private readonly workerPromises = new Set<Promise<void>>();
+  private readonly logger?: PreviewQueueLogger;
+  private readonly idleBrowserCloseMs: number;
+  private readonly captureHandler?: (job: PreviewJob) => Promise<void>;
+
+  private activeWorkers = 0;
   private disposed = false;
+  private browser: Browser | null = null;
+  private browserLaunchPromise: Promise<Browser> | null = null;
+  private idleCloseTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly db: AppDatabase,
     private readonly config: AppConfig,
-  ) {}
+    options: PreviewCaptureQueueOptions = {},
+  ) {
+    this.logger = options.logger;
+    this.idleBrowserCloseMs = options.idleBrowserCloseMs ?? DEFAULT_IDLE_BROWSER_CLOSE_MS;
+    this.captureHandler = options.captureHandler;
+  }
 
   enqueue(projectId: string, entryFile: string): void {
     if (this.disposed) return;
@@ -58,6 +87,11 @@ export class PreviewCaptureQueue {
       .where(eq(projects.id, projectId))
       .run();
 
+    if (this.inFlightIds.has(projectId)) {
+      this.pendingRequeue.set(projectId, entryFile);
+      return;
+    }
+
     if (this.queuedIds.has(projectId)) {
       // Update entry file of existing queued item
       const existing = this.queue.find((q) => q.projectId === projectId);
@@ -67,26 +101,229 @@ export class PreviewCaptureQueue {
 
     this.queuedIds.add(projectId);
     this.queue.push({ projectId, entryFile });
-    void this.drain();
+    this.drain();
   }
 
-  dispose(): void {
+  recoverPending(): number {
+    if (this.disposed) return 0;
+
+    const pendingRows = this.db
+      .select({
+        id: projects.id,
+        entryFile: projects.entryFile,
+        previewStatus: projects.previewStatus,
+      })
+      .from(projects)
+      .where(inArray(projects.previewStatus, ['queued', 'capturing']))
+      .orderBy(desc(projects.updatedAt))
+      .all();
+
+    if (pendingRows.length === 0) return 0;
+
+    let recovered = 0;
+    for (const row of pendingRows) {
+      if (row.previewStatus === 'capturing') {
+        this.db
+          .update(projects)
+          .set({ previewStatus: 'queued' })
+          .where(eq(projects.id, row.id))
+          .run();
+      }
+      if (this.queuedIds.has(row.id) || this.inFlightIds.has(row.id)) {
+        continue;
+      }
+      this.queuedIds.add(row.id);
+      this.queue.push({ projectId: row.id, entryFile: row.entryFile });
+      recovered += 1;
+    }
+
+    if (recovered > 0) {
+      this.logger?.info(
+        { count: recovered, concurrency: this.getConcurrency() },
+        'Recovered pending preview capture jobs after startup',
+      );
+      this.drain();
+    }
+
+    return recovered;
+  }
+
+  async dispose(): Promise<void> {
     this.disposed = true;
+    this.clearIdleTimer();
     this.queue.length = 0;
     this.queuedIds.clear();
+    this.pendingRequeue.clear();
+
+    await this.closeBrowser();
+
+    if (this.workerPromises.size > 0) {
+      await Promise.race([
+        Promise.allSettled(Array.from(this.workerPromises)),
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, DISPOSE_WAIT_MS);
+          t.unref();
+        }),
+      ]);
+    }
   }
 
-  private async drain(): Promise<void> {
-    if (this.running || this.disposed) return;
-    this.running = true;
-    try {
-      while (this.queue.length > 0 && !this.disposed) {
-        const job = this.queue.shift()!;
-        this.queuedIds.delete(job.projectId);
-        await this.captureOne(job);
+  private getConcurrency(): number {
+    const raw = this.config.previewConcurrency ?? 3;
+    return Math.min(8, Math.max(1, Math.floor(raw)));
+  }
+
+  private drain(): void {
+    if (this.disposed) return;
+    this.clearIdleTimer();
+
+    const concurrency = this.getConcurrency();
+    while (this.activeWorkers < concurrency && this.queue.length > 0 && !this.disposed) {
+      this.activeWorkers += 1;
+      const workerPromise = this.runWorker().finally(() => {
+        this.workerPromises.delete(workerPromise);
+        this.activeWorkers -= 1;
+        if (this.disposed) return;
+        if (this.queue.length > 0) {
+          this.drain();
+        } else if (this.activeWorkers === 0) {
+          this.scheduleIdleClose();
+        }
+      });
+      this.workerPromises.add(workerPromise);
+    }
+  }
+
+  private async runWorker(): Promise<void> {
+    while (this.queue.length > 0 && !this.disposed) {
+      const job = this.queue.shift()!;
+      this.queuedIds.delete(job.projectId);
+      this.inFlightIds.add(job.projectId);
+      try {
+        if (this.captureHandler) {
+          await this.captureHandler(job);
+        } else {
+          await this.captureOne(job);
+        }
+      } finally {
+        this.inFlightIds.delete(job.projectId);
+        const requeuedEntry = this.pendingRequeue.get(job.projectId);
+        if (requeuedEntry !== undefined) {
+          this.pendingRequeue.delete(job.projectId);
+          if (!this.disposed && !this.queuedIds.has(job.projectId)) {
+            this.queuedIds.add(job.projectId);
+            this.queue.push({ projectId: job.projectId, entryFile: requeuedEntry });
+          }
+        }
       }
+    }
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleCloseTimer) {
+      clearTimeout(this.idleCloseTimer);
+      this.idleCloseTimer = null;
+    }
+  }
+
+  private scheduleIdleClose(): void {
+    if (this.disposed || !this.browser) return;
+    this.clearIdleTimer();
+    this.idleCloseTimer = setTimeout(() => {
+      this.idleCloseTimer = null;
+      if (this.activeWorkers === 0 && this.queue.length === 0) {
+        void this.closeBrowser();
+      }
+    }, this.idleBrowserCloseMs);
+    this.idleCloseTimer.unref();
+  }
+
+  private async ensureBrowser(executablePath: string): Promise<Browser> {
+    if (this.disposed) {
+      throw new Error('Preview queue disposed');
+    }
+    if (this.browser && this.browser.connected) {
+      return this.browser;
+    }
+    if (this.browserLaunchPromise) {
+      const launched = await this.browserLaunchPromise;
+      if (this.disposed) {
+        throw new Error('Preview queue disposed');
+      }
+      if (launched.connected) {
+        return launched;
+      }
+    }
+
+    const launchPromise = puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--disable-extensions',
+        '--no-first-run',
+        '--font-render-hinting=none',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+      ],
+    });
+
+    this.browserLaunchPromise = launchPromise;
+    try {
+      const launched = await launchPromise;
+      if (this.disposed) {
+        await launched.close().catch(() => undefined);
+        throw new Error('Preview queue disposed');
+      }
+      launched.on('disconnected', () => {
+        if (this.browser === launched) {
+          this.browser = null;
+        }
+      });
+      this.browser = launched;
+      return launched;
     } finally {
-      this.running = false;
+      if (this.browserLaunchPromise === launchPromise) {
+        this.browserLaunchPromise = null;
+      }
+    }
+  }
+
+  private async openPage(executablePath: string): Promise<Page> {
+    const browser = await this.ensureBrowser(executablePath);
+    try {
+      return await browser.newPage();
+    } catch (err) {
+      if (this.disposed) throw err;
+      if (this.browser === browser) {
+        this.browser = null;
+      }
+      await browser.close().catch(() => undefined);
+      const freshBrowser = await this.ensureBrowser(executablePath);
+      return await freshBrowser.newPage();
+    }
+  }
+
+  private async closeBrowser(): Promise<void> {
+    this.clearIdleTimer();
+    const pendingLaunch = this.browserLaunchPromise;
+    let target = this.browser;
+    this.browser = null;
+
+    if (!target && pendingLaunch) {
+      try {
+        target = await pendingLaunch;
+      } catch {
+        target = null;
+      }
+    }
+
+    if (target) {
+      await target.close().catch(() => undefined);
     }
   }
 
@@ -107,28 +344,14 @@ export class PreviewCaptureQueue {
     this.markStatus(job.projectId, 'capturing');
 
     const server = await this.startEphemeralServer(currentDir);
-    let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+    let page: Page | null = null;
     try {
       const address = server.address();
       if (!address || typeof address === 'string') {
         throw new Error('Failed to bind ephemeral preview server');
       }
 
-      browser = await puppeteer.launch({
-        executablePath,
-        headless: true,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-gpu',
-          '--disable-extensions',
-          '--no-first-run',
-          '--font-render-hinting=none',
-        ],
-      });
-
-      const page = await browser.newPage();
+      page = await this.openPage(executablePath);
       await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
       await page.setRequestInterception(true);
 
@@ -174,13 +397,22 @@ export class PreviewCaptureQueue {
           .where(eq(projects.id, job.projectId))
           .run();
       }
-    } catch {
-      this.markStatus(job.projectId, 'failed');
-    } finally {
-      if (browser) {
-        await browser.close().catch(() => undefined);
+    } catch (err) {
+      if (!this.disposed) {
+        this.logger?.warn(
+          { projectId: job.projectId, err: err instanceof Error ? err.message : String(err) },
+          'Preview capture failed',
+        );
+        this.markStatus(job.projectId, 'failed');
       }
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+    } finally {
+      if (page) {
+        await page.close().catch(() => undefined);
+      }
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      });
     }
   }
 
@@ -200,6 +432,7 @@ export class PreviewCaptureQueue {
   private startEphemeralServer(rootDir: string): Promise<http.Server> {
     return new Promise((resolve, reject) => {
       const server = http.createServer((req, res) => {
+        res.setHeader('Connection', 'close');
         const rawUrl = (req.url || '/').split('?')[0]!;
         let decoded: string;
         try {
@@ -218,9 +451,9 @@ export class PreviewCaptureQueue {
         }
         const contentType = mime.lookup(full) || 'application/octet-stream';
         res.setHeader('Content-Type', contentType);
-        res.setHeader('Connection', 'close');
         fs.createReadStream(full).pipe(res);
       });
+      server.keepAliveTimeout = 0;
       server.on('error', reject);
       server.listen(0, '127.0.0.1', () => resolve(server));
     });

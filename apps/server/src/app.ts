@@ -43,12 +43,14 @@ export async function createServer(overrides: Partial<AppConfig> = {}): Promise<
   const dbCtx = openDatabase(config.dataDir);
   await runMigrationsAndSeed(dbCtx.sqlite, dbCtx.db, config);
 
-  const previewQueue = new PreviewCaptureQueue(dbCtx.db, config);
-
   const app = Fastify({
     logger: config.nodeEnv !== 'test',
     bodyLimit: 16 * 1024 * 1024,
     trustProxy: true,
+  });
+
+  const previewQueue = new PreviewCaptureQueue(dbCtx.db, config, {
+    logger: app.log,
   });
 
   await app.register(cookie);
@@ -107,8 +109,12 @@ export async function createServer(overrides: Partial<AppConfig> = {}): Promise<
   registerSyncRoutes(app, dbCtx.db, config, previewQueue);
   registerGatewayRoutes(app, dbCtx.db, config);
 
+  if (config.nodeEnv !== 'test') {
+    previewQueue.recoverPending();
+  }
+
   const close = async () => {
-    previewQueue.dispose();
+    await previewQueue.dispose();
     await app.close();
     dbCtx.sqlite.close();
   };
