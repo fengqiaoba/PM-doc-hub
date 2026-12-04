@@ -56,6 +56,7 @@ export function Modal({
           </div>
           <button
             type="button"
+            data-no-cooldown
             onClick={onClose}
             className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#57534e] hover:text-[#0f766e] hover:bg-[rgba(15,118,110,0.09)] transition-colors cursor-pointer shrink-0"
             aria-label="关闭弹窗"
