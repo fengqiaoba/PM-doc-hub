@@ -204,4 +204,9 @@ GitHub Actions 会在每次推送与 Pull Request 时自动运行类型检查、
 
 - 允许个人与团队免费下载、部署和学习使用；
 - 任何对本项目的修改若进行分发，或部署于服务器对外提供网络服务（SaaS），均须遵循 **AGPL-3.0** 协议完整开源相应源码，**不得直接用于商业闭源产品或闭源云服务**；
-- 如需用于闭源商业集成或去除 AGPL-3.0 开源义务，请另行联系版权方 `fengqiaoba` 获取商业授权。
+- 如需用于闭源商业集成或去除 AGPL-3.0 开源义务，请另行联系版权方 `fengqiaoba` 获取商业授权：📧 [fengqiaobaobao@gmail.com](mailto:fengqiaobaobao@gmail.com)。
+
+## 联系与支持
+
+- 反馈建议 / 商业授权联系：[fengqiaobaobao@gmail.com](mailto:fengqiaobaobao@gmail.com)
+- 如果觉得这个项目对你的产品工作有帮助，喜欢就点一颗 **⭐ Star** 支持一下吧！
