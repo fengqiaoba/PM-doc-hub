@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
 import type { CategoryItem, ProjectItem } from '@pm-doc-hub/shared';
 import { apiPatch } from '../lib/api';
 import { Modal } from './Modal';
@@ -79,27 +78,16 @@ export function VisibilityConfirmModal({
       }
     >
       <div className="space-y-4">
-        <div className="flex items-start gap-3">
-          <span
-            className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 border ${
-              willBePublic
-                ? 'bg-[#e6f4f1] border-[#0f766e]/25 text-[#0f766e]'
-                : 'bg-[#fef3c7] border-[#b45309]/25 text-[#b45309]'
-            }`}
-          >
-            {willBePublic ? <Eye className="w-[18px] h-[18px]" /> : <EyeOff className="w-[18px] h-[18px]" />}
-          </span>
-          <div className="space-y-1 text-[13.5px] leading-relaxed text-[#292524]">
-            <p>
-              确定将 <strong className="font-semibold text-[#1c1917]">「{project.name}」</strong>{' '}
-              {willBePublic ? '公开到公开广场吗？' : '切换为私有项目吗？'}
-            </p>
-            <p className="text-[12.5px] text-[#78716c]">
-              {willBePublic
-                ? '公开后，团队所有已登录成员均可在「公开广场」浏览该原型与配套文档。'
-                : '设为私有后将立即从「公开广场」下架，仅本人、授权部门及已开启的外部分享链接可访问。'}
-            </p>
-          </div>
+        <div className="space-y-1.5 text-[13.5px] leading-relaxed text-[#292524]">
+          <p>
+            确定将 <strong className="font-semibold text-[#1c1917]">「{project.name}」</strong>{' '}
+            {willBePublic ? '公开到公开广场吗？' : '切换为私有项目吗？'}
+          </p>
+          <p className="text-[12.5px] text-[#78716c]">
+            {willBePublic
+              ? '公开后，团队所有已登录成员均可在「公开广场」浏览该原型与配套文档。'
+              : '设为私有后将立即从「公开广场」下架，仅本人、授权部门及已开启的外部分享链接可访问。'}
+          </p>
         </div>
 
         {willBePublic && categories.length > 0 && (
