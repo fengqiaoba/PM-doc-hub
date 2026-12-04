@@ -6,7 +6,6 @@ import {
   ChevronDown,
   FolderKanban,
   KeyRound,
-  Layers,
   LayoutGrid,
   LogOut,
   Menu,
@@ -21,6 +20,7 @@ import {
 import { ROLE_LABELS } from '@pm-doc-hub/shared';
 import { useAuth } from '../lib/auth';
 import { TopnavHeaderContext, type TopnavDocHeader } from '../lib/topnav-context';
+import logoImg from '../assets/logo.jpg';
 
 const ROUTE_TRAILS: Record<string, Array<{ label: string; to?: string }>> = {
   '/projects': [{ label: '原型管理', to: '/projects' }, { label: '我的原型' }],
@@ -78,7 +78,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isAdmin = user?.role === 'super_admin' || user?.role === 'dept_admin';
   const isSuperAdmin = user?.role === 'super_admin';
-  const trail = ROUTE_TRAILS[location.pathname] ?? [{ label: '工作区' }];
+  const trail = useMemo(() => {
+    if (ROUTE_TRAILS[location.pathname]) return ROUTE_TRAILS[location.pathname]!;
+    if (/^\/projects\/[^/]+\/documents\/prd$/.test(location.pathname)) {
+      return [{ label: '原型管理', to: '/projects' }, { label: '需求说明书' }];
+    }
+    if (/^\/projects\/[^/]+\/documents\/changelog$/.test(location.pathname)) {
+      return [{ label: '原型管理', to: '/projects' }, { label: '迭代记录' }];
+    }
+    if (/^\/projects\/[^/]+\/documents$/.test(location.pathname)) {
+      return [{ label: '原型管理', to: '/projects' }, { label: '原型文档' }];
+    }
+    return [{ label: '工作区' }];
+  }, [location.pathname]);
   const headerCtx = useMemo(() => ({ setDocHeader }), []);
 
   useEffect(() => {
@@ -221,9 +233,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <Link to="/projects" className="flex items-center gap-2.5 px-1">
-              <span className="w-[30px] h-[30px] rounded-full bg-[#1c1917] text-[#fafaf9] flex items-center justify-center shadow-[0_3px_8px_-2px_rgba(28,25,23,0.26)] shrink-0">
-                <Layers className="w-[15px] h-[15px]" />
-              </span>
+              <img
+                src={logoImg}
+                alt="文档托管中心"
+                className="w-[30px] h-[30px] rounded-full object-cover ring-1 ring-[#e5e2da] shadow-[0_3px_8px_-2px_rgba(28,25,23,0.18)] shrink-0"
+              />
               <span className="text-[15px] font-bold text-[#1c1917] tracking-[-0.02em] truncate">
                 文档托管中心
               </span>
@@ -380,9 +394,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <aside className="relative z-10 w-[264px] max-w-[82vw] h-full bg-white rounded-r-[20px] shadow-2xl p-3 flex flex-col">
               <div className="flex items-center justify-between pb-3 mb-2 border-b border-[#ece9e1]">
                 <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-full bg-[#1c1917] text-[#fafaf9] flex items-center justify-center">
-                    <Layers className="w-3.5 h-3.5" />
-                  </span>
+                  <img
+                    src={logoImg}
+                    alt="文档托管中心"
+                    className="w-7 h-7 rounded-full object-cover ring-1 ring-[#e5e2da] shrink-0"
+                  />
                   <span className="text-sm font-bold text-[#1c1917]">文档托管中心</span>
                 </div>
                 <button

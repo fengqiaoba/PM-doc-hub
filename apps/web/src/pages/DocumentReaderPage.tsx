@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
+import { ArrowLeft } from 'lucide-react';
 import type { DocumentKind, ProjectDocumentResponse } from '@pm-doc-hub/shared';
 import { apiGet } from '../lib/api';
-import { useTopnavHeader } from '../lib/topnav-context';
 import { MarkdownViewer, type TocHeading } from '../components/MarkdownViewer';
 import { useToast } from '../components/Toast';
 
@@ -21,7 +21,6 @@ export function DocumentReaderPage() {
   const { id, kind } = useParams<{ id: string; kind: string }>();
   const [searchParams] = useSearchParams();
   const toast = useToast();
-  const { setDocHeader } = useTopnavHeader();
 
   const docKind: DocumentKind = kind === 'changelog' ? 'changelog' : 'prd';
   const revisionId = searchParams.get('revisionId') || '';
@@ -53,28 +52,6 @@ export function DocumentReaderPage() {
     void loadDocument();
   }, [loadDocument]);
 
-  // Exact original topbar injection: left pill Back, centered title, right concise meta
-  useEffect(() => {
-    const title = docKind === 'prd' ? '需求说明书' : '迭代记录';
-    const meta = doc
-      ? [
-          doc.projectName,
-          doc.version ? `(${doc.version})` : '',
-          revisionId ? `修订 v.${doc.revisionNumber}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : undefined;
-
-    setDocHeader({
-      backHref: returnTo,
-      backLabel: '返回',
-      title,
-      meta,
-    });
-    return () => setDocHeader(null);
-  }, [doc, docKind, revisionId, returnTo, setDocHeader]);
-
   // Scroll spy for left sticky TOC card
   useEffect(() => {
     if (headings.length === 0) {
@@ -91,7 +68,7 @@ export function DocumentReaderPage() {
       for (const h of headings) {
         const el = document.getElementById(h.id);
         if (!el) continue;
-        if (el.getBoundingClientRect().top - containerTop <= 76) {
+        if (el.getBoundingClientRect().top - containerTop <= 88) {
           current = h.id;
         } else {
           break;
@@ -113,19 +90,57 @@ export function DocumentReaderPage() {
 
   const hasToc = headings.length > 0;
   const isChangelog = docKind === 'changelog';
+  const title = isChangelog ? '迭代记录' : '需求说明书';
+  const meta = doc
+    ? [
+        doc.projectName,
+        doc.version ? `(${doc.version})` : '',
+        revisionId ? `修订 v.${doc.revisionNumber}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
 
   return (
     <div ref={scrollRef} className="h-full min-h-0 overflow-y-auto px-4 pb-10">
       <div
         className={
           hasToc
-            ? 'w-full max-w-[1260px] mx-auto grid grid-cols-1 lg:grid-cols-[204px_minmax(0,1040px)] gap-4 items-start'
-            : 'w-full max-w-[1040px] mx-auto'
+            ? 'w-full max-w-[1260px] mx-auto grid grid-cols-1 lg:grid-cols-[204px_minmax(0,1040px)] gap-x-4 gap-y-2.5 items-start'
+            : 'w-full max-w-[1040px] mx-auto space-y-2.5'
         }
       >
+        {hasToc && <div className="hidden lg:block" aria-hidden="true" />}
+
+        {/* 3-Column Header Flush-Aligned with Top-Left & Top-Right Corners of the White Reading Card */}
+        <header className="w-full min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 min-h-[34px]">
+          <div className="flex items-center justify-start min-w-0">
+            <Link
+              to={returnTo}
+              className="inline-flex items-center gap-1.5 h-[32px] px-3 rounded-full bg-white border border-[#e5e2da] shadow-[0_1px_3px_rgba(28,25,23,0.05)] text-[13px] font-medium text-[#1c1917] hover:text-[#0f766e] hover:border-[#0f766e]/35 hover:bg-[rgba(15,118,110,0.09)] transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-[15px] h-[15px]" />
+              <span>返回</span>
+            </Link>
+          </div>
+          <h1 className="text-[15.5px] font-semibold tracking-[-0.015em] text-[#1c1917] text-center whitespace-nowrap">
+            {title}
+          </h1>
+          <div className="flex items-center justify-end min-w-0">
+            {meta && (
+              <span
+                className="text-[13px] text-[#57534e] text-right truncate max-w-full"
+                title={meta}
+              >
+                {meta}
+              </span>
+            )}
+          </div>
+        </header>
+
         {hasToc && (
           <aside
-            className="hidden lg:flex flex-col sticky top-0 w-[204px] max-h-[calc(100dvh-76px)] rounded-[14px] border border-[#e5e2da] bg-[#fcfbf9] p-[12px_10px] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)] overflow-hidden"
+            className="hidden lg:flex flex-col sticky top-2 w-[204px] max-h-[calc(100dvh-100px)] rounded-[14px] border border-[#e5e2da] bg-[#fcfbf9] p-[12px_10px] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)] overflow-hidden"
             aria-label={isChangelog ? '迭代记录目录' : '文档目录'}
           >
             <div className="px-2 pb-2 mb-1 border-b border-[#ece9e1] text-[12px] font-semibold text-[#9a948a]">

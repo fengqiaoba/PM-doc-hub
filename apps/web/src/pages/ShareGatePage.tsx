@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import { AlertTriangle, KeyRound, Layers, Lock } from 'lucide-react';
+import { AlertTriangle, KeyRound, Lock } from 'lucide-react';
 import { formatDateTime } from '@pm-doc-hub/shared';
 import { apiGet, apiPost } from '../lib/api';
+import logoImg from '../assets/logo.jpg';
 
 interface ShareInfo {
   status: 'active' | 'disabled' | 'expired';
@@ -57,9 +58,11 @@ export function ShareGatePage() {
     <div className="min-h-dvh flex items-center justify-center bg-[#f5f4f0] px-4">
       <div className="w-full max-w-[430px] bg-white rounded-[20px] border border-[#e5e2da] shadow-[0_20px_44px_-18px_rgba(28,25,23,0.14)] p-7">
         <div className="flex items-center gap-3 pb-4 border-b border-[#ece9e1]">
-          <div className="w-9 h-9 rounded-full bg-[#1c1917] text-[#fafaf9] flex items-center justify-center">
-            <Layers className="w-4 h-4" />
-          </div>
+          <img
+            src={logoImg}
+            alt="文档托管中心"
+            className="w-9 h-9 rounded-full object-cover ring-1 ring-[#e5e2da] shrink-0"
+          />
           <div>
             <div className="text-[14px] font-bold text-[#1c1917]">文档托管中心 · 外部分享</div>
             <div className="text-[12px] text-[#9a948a]">{info?.projectName || '原型访问验证'}</div>

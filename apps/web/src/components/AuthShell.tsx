@@ -1,5 +1,6 @@
 import React from 'react';
-import { Eye, FolderKanban, Layers, Share2 } from 'lucide-react';
+import { Eye, FolderKanban, Share2 } from 'lucide-react';
+import logoImg from '../assets/logo.jpg';
 
 export function AuthShell({ children }: { children: React.ReactNode }) {
   return (
@@ -7,9 +8,11 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       {/* Left Warm-Paper Editorial Brand Showcase */}
       <aside className="hidden lg:flex flex-col justify-between p-10 xl:p-14 bg-[#fcfbf9] border-r border-[#e5e2da]">
         <div className="flex items-center gap-3">
-          <span className="w-10 h-10 rounded-full bg-[#1c1917] text-[#fafaf9] flex items-center justify-center shadow-[0_6px_16px_-4px_rgba(28,25,23,0.3)]">
-            <Layers className="w-5 h-5" />
-          </span>
+          <img
+            src={logoImg}
+            alt="文档托管中心"
+            className="w-10 h-10 rounded-full object-cover ring-1 ring-[#e5e2da] shadow-[0_6px_16px_-4px_rgba(28,25,23,0.22)] shrink-0"
+          />
           <span className="text-[16px] font-bold text-[#1c1917] tracking-[-0.02em]">
             文档托管中心
           </span>
@@ -71,9 +74,11 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
       {/* Right Clean Auth Form Card */}
       <main className="flex flex-col items-center justify-center p-6 sm:p-10">
         <div className="lg:hidden flex items-center gap-2.5 mb-6">
-          <span className="w-9 h-9 rounded-full bg-[#1c1917] text-[#fafaf9] flex items-center justify-center">
-            <Layers className="w-4 h-4" />
-          </span>
+          <img
+            src={logoImg}
+            alt="文档托管中心"
+            className="w-9 h-9 rounded-full object-cover ring-1 ring-[#e5e2da] shrink-0"
+          />
           <span className="text-[16px] font-bold text-[#1c1917]">文档托管中心</span>
         </div>
         <section className="w-full max-w-[430px] bg-white rounded-[20px] border border-[#e5e2da] shadow-[0_20px_44px_-18px_rgba(28,25,23,0.14)] p-7 sm:p-8">
