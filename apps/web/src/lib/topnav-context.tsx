@@ -5,6 +5,7 @@ export interface TopnavDocHeader {
   backLabel?: string;
   title: string;
   meta?: string;
+  hasToc?: boolean;
   rightSlot?: React.ReactNode;
 }
 
