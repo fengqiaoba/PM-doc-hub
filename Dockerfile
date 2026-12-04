@@ -25,6 +25,12 @@ RUN npm run build && npm prune --omit=dev
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 
+LABEL org.opencontainers.image.title="PM-doc-hub" \
+      org.opencontainers.image.description="面向产品经理与产品团队的开源原型、PRD 与迭代记录一体化托管平台" \
+      org.opencontainers.image.source="https://github.com/fengqiaoba/PM-doc-hub" \
+      org.opencontainers.image.url="https://github.com/fengqiaoba/PM-doc-hub" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
 # Chromium + Noto CJK fonts for accurate 1280x800 WebP Chinese prototype previews
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \

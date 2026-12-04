@@ -1,5 +1,6 @@
 services:
   app:
+    image: ghcr.io/fengqiaoba/pm-doc-hub:${APP_VERSION:-latest}
     build:
       context: .
       dockerfile: Dockerfile

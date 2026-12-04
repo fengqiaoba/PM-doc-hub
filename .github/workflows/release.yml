@@ -1,0 +1,191 @@
+name: Release & Docker Publish
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '可选：手动指定发布标签（如 v1.0.0），留空默认使用最新 tag'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Build, Typecheck, Lint & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+  docker:
+    name: Build & Push Multi-Arch Docker Image (GHCR)
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: resolve
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            if [ -z "$TAG" ]; then
+              TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo 'v1.0.0')"
+            fi
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "version=${TAG}" >> "$GITHUB_OUTPUT"
+          if [[ "$TAG" == *-* ]]; then
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/fengqiaoba/pm-doc-hub
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.resolve.outputs.version }}
+            type=semver,pattern=v{{version}},value=${{ steps.resolve.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.resolve.outputs.version }}
+            type=semver,pattern={{major}},value=${{ steps.resolve.outputs.version }}
+            type=raw,value=latest,enable=${{ steps.resolve.outputs.is_prerelease == 'false' }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: Publish GitHub Release
+    needs: docker
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ needs.docker.outputs.version }}
+      IS_PRERELEASE: ${{ needs.docker.outputs.is_prerelease }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate release notes from CHANGELOG.md
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const tag = process.env.RELEASE_TAG;
+          const bare = tag.replace(/^v/, '');
+          const changelog = fs.existsSync('CHANGELOG.md')
+            ? fs.readFileSync('CHANGELOG.md', 'utf8')
+            : '';
+
+          const marker = `## [${bare}]`;
+          const startIdx = changelog.indexOf(marker);
+          let bodySection = `发布版本 ${tag}。`;
+          if (startIdx !== -1) {
+            const afterHeading = changelog.indexOf('\n', startIdx);
+            if (afterHeading !== -1) {
+              const rest = changelog.slice(afterHeading + 1);
+              const nextHeading = rest.search(/^## \[/m);
+              bodySection = (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+            }
+          }
+
+          const notes = [
+            bodySection,
+            '',
+            '---',
+            '',
+            '### Docker 一键免编译部署（支持 `linux/amd64` 与 `linux/arm64`）',
+            '',
+            '```bash',
+            `docker pull ghcr.io/fengqiaoba/pm-doc-hub:${tag}`,
+            '```',
+            '',
+            '或使用仓库中的 `docker-compose.yml`：',
+            '',
+            '```bash',
+            'cp .env.example .env',
+            `APP_VERSION=${tag} docker compose pull`,
+            `APP_VERSION=${tag} docker compose up -d`,
+            '```',
+          ].join('\n');
+
+          fs.writeFileSync('/tmp/release-notes.md', notes, 'utf8');
+          NODE
+
+      - name: Create or update GitHub Release
+        run: |
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" \
+              --title "PM-doc-hub $RELEASE_TAG" \
+              --notes-file /tmp/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" \
+              --title "PM-doc-hub $RELEASE_TAG" \
+              --notes-file /tmp/release-notes.md \
+              $PRERELEASE_FLAG
+          fi

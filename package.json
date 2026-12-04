@@ -22,7 +22,8 @@
     "typecheck": "npm -w @pm-doc-hub/shared run typecheck && npm -w @pm-doc-hub/server run typecheck && npm -w @pm-doc-hub/web run typecheck && npm -w @pm-doc-hub/cli run typecheck",
     "lint": "eslint \"packages/*/src/**/*.{ts,tsx}\" \"apps/*/src/**/*.{ts,tsx}\"",
     "test": "vitest run",
-    "backup": "node scripts/backup-sqlite.mjs"
+    "backup": "node scripts/backup-sqlite.mjs",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.23.0",

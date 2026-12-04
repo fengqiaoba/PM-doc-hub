@@ -3,6 +3,8 @@
 面向产品经理与产品团队的开源原型与文档一体化托管平台（界面名称：**文档托管中心**），集中管理 **HTML 原型**、**需求说明书（PRD）** 与 **迭代记录（Changelog）**，支持零外部数据库单容器部署、在线阅读与 Mermaid 流程图渲染、历史版本并排差异对比与一键恢复、外部分享权限控制以及本地目录自动同步。
 
 [![CI](https://github.com/fengqiaoba/PM-doc-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/fengqiaoba/PM-doc-hub/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/fengqiaoba/PM-doc-hub?color=0f766e&label=Release)](https://github.com/fengqiaoba/PM-doc-hub/releases)
+[![GHCR](https://img.shields.io/badge/GHCR-pm--doc--hub-1d4ed8?logo=docker&logoColor=white)](https://github.com/fengqiaoba/PM-doc-hub/pkgs/container/pm-doc-hub)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-0f766e.svg)](./LICENSE)
 [![React 19](https://img.shields.io/badge/React-19-087ea4.svg)](https://react.dev/)
 [![Fastify 5](https://img.shields.io/badge/Fastify-5-1c1917.svg)](https://fastify.dev/)
@@ -118,10 +120,12 @@ PM-doc-hub/
 │   ├── server/              # @pm-doc-hub/server（Fastify 5 + Drizzle + SQLite + 截图队列 + API 测试）
 │   └── web/                 # @pm-doc-hub/web（Vite 6 + React 19 + Tailwind CSS v4 前端工作台）
 ├── deploy/                  # Caddyfile、systemd 服务模板
-├── scripts/                 # start-local.sh 本机启动脚本、backup-sqlite.mjs 在线热备份脚本
-├── .github/workflows/       # CI 自动化检查工作流
+├── docs/                    # 版本号管理规范（VERSIONING.md）与功能演示截图
+├── scripts/                 # start-local.sh 启动脚本、backup-sqlite.mjs 热备份脚本、bump-version.mjs 版本号同步脚本
+├── .github/workflows/       # CI 校验（ci.yml）与自动发布 Release + 多架构 GHCR 镜像（release.yml）
+├── CHANGELOG.md             # 完整版本变更记录
 ├── Dockerfile               # 多架构（amd64 / arm64）单容器镜像构建
-├── docker-compose.yml       # 一键部署配置（含可选 caddy profile）
+├── docker-compose.yml       # 一键部署配置（支持直拉 GHCR 预构建镜像或本地源码构建，含可选 caddy profile）
 └── .env.example             # 环境变量模板
 ```
 
@@ -157,19 +161,29 @@ npm run dev
 cp .env.example .env
 ```
 
-2. 一键构建并后台启动（无需任何外部数据库容器）：
+2. **方式 A：直接拉取预构建镜像一键启动（推荐，免本地编译）**
+
+每个正式版本都会自动发布多架构镜像至 GitHub Container Registry（`ghcr.io/fengqiaoba/pm-doc-hub`）：
+
+```bash
+# 拉取最新正式版并启动（也可通过 APP_VERSION=v1.0.0 锁定指定版本）
+docker compose pull
+docker compose up -d
+```
+
+3. **方式 B：从当前源码本地构建并启动**
 
 ```bash
 docker compose up -d --build
 ```
 
-3. 如需启用内置 Caddy 自动 HTTPS 反向代理：
+4. 如需启用内置 Caddy 自动 HTTPS 反向代理：
 
 ```bash
-CADDY_DOMAIN=pm.example.com docker compose --profile caddy up -d --build
+CADDY_DOMAIN=pm.example.com docker compose --profile caddy up -d
 ```
 
-4. 如需挂在同域子路径下（例如 `/pm-hub`），在 `.env` 中设置 `BASE_PATH=/pm-hub` 即可运行时直接生效，无需重新编译前端。
+5. 如需挂在同域子路径下（例如 `/pm-hub`），在 `.env` 中设置 `BASE_PATH=/pm-hub` 即可运行时直接生效，无需重新编译前端。
 
 ### 3. SQLite 在线热备份与恢复
 
@@ -202,7 +216,12 @@ npm test
 npm run build
 ```
 
-GitHub Actions 会在每次推送与 Pull Request 时自动运行类型检查、代码规范、单元测试/集成测试以及全量生产构建。
+GitHub Actions 会在每次推送与 Pull Request 时自动运行类型检查、代码规范、单元测试/集成测试以及全量生产构建；推送 `v*.*.*` 版本标签时会自动完成构建校验、推送多架构 GHCR Docker 镜像并发布 GitHub Release。
+
+## 版本管理与更新日志
+
+- 版本号遵循 **SemVer 2.0.0** 语义化规范，详见 [版本号管理规范（docs/VERSIONING.md）](./docs/VERSIONING.md)。
+- 历史版本变更与 Docker 镜像标签详见 [更新日志（CHANGELOG.md）](./CHANGELOG.md) 与 [GitHub Releases](https://github.com/fengqiaoba/PM-doc-hub/releases)。
 
 ## 安全说明
 

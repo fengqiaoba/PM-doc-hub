@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
@@ -17,6 +18,15 @@ import { registerProjectRoutes } from './routes/projects.js';
 import { registerSquareRoutes } from './routes/square.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { ensureDataDirectories } from './storage/paths.js';
+
+const APP_VERSION: string = (() => {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    return typeof pkg.version === 'string' ? pkg.version : '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+})();
 
 export interface ServerInstance {
   app: FastifyInstance;
@@ -82,7 +92,7 @@ export async function createServer(overrides: Partial<AppConfig> = {}): Promise<
   // Healthcheck
   app.get(`${config.basePath}/api/health`, async () => ({
     status: 'ok',
-    version: '1.0.0',
+    version: APP_VERSION,
     basePath: config.basePath,
     timestamp: new Date().toISOString(),
   }));
