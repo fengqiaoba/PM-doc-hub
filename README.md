@@ -35,6 +35,8 @@
 
 ![高信息密度原型工作台](./docs/screenshots/01-workspace.png)
 
+![上传原型弹窗](./docs/screenshots/01b-upload-modal.png)
+
 ### 在线文档阅读与 Mermaid 流程图
 
 - 从卡片「查看文档」进入项目文档目录页，再进入沉浸式独立阅读页（顶部吸顶三栏标题栏与白纸正文同宽对齐 + 左侧 196px 悬浮目录卡片 + 居中白纸阅读画布）。
