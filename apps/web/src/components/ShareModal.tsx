@@ -72,6 +72,9 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
       setPassword(res.share.sharePassword || '');
       toast.success(extra.resetCode ? '分享链接已重置，旧链接立即失效' : '分享设置已保存');
       onUpdated();
+      if (!extra.resetCode) {
+        onClose();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '保存失败');
     } finally {
