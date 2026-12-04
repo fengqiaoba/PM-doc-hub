@@ -11,6 +11,7 @@ import {
 import { buildTree, type CategoryItem, type TreeNode } from '@pm-doc-hub/shared';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../lib/api';
 import { Modal } from '../../components/Modal';
+import { OverflowTooltip } from '../../components/OverflowTooltip';
 import { useToast } from '../../components/Toast';
 
 export function AdminCategoriesPage() {
@@ -89,11 +90,13 @@ export function AdminCategoriesPage() {
       >
         <div className="flex items-center gap-2 min-w-0">
           <FolderTree className="w-4 h-4 text-[#0f766e] shrink-0" />
-          <span className="text-[13.5px] font-medium text-[#1c1917] truncate">{node.name}</span>
-          <span className="text-[12px] text-[#9a948a]">({node.selfCount ?? 0} 个项目)</span>
+          <OverflowTooltip as="span" className="text-[13.5px] font-medium text-[#1c1917] truncate">
+            {node.name}
+          </OverflowTooltip>
+          <span className="text-[12px] text-[#9a948a] shrink-0">({node.selfCount ?? 0} 个项目)</span>
         </div>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             type="button"
             onClick={() => openCreate(node.id)}

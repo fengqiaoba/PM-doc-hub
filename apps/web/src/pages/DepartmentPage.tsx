@@ -10,6 +10,7 @@ import type {
 } from '@pm-doc-hub/shared';
 import { apiDelete, apiGet, apiPost, withBasePath } from '../lib/api';
 import { DepartmentTree } from '../components/DepartmentTree';
+import { OverflowTooltip } from '../components/OverflowTooltip';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectTable } from '../components/ProjectTable';
 import { ProjectModal } from '../components/ProjectModal';
@@ -121,10 +122,13 @@ export function DepartmentPage() {
       <div className="flex flex-col min-w-0 min-h-0 bg-white">
         <header className="min-h-[56px] shrink-0 px-5 border-b border-[#ece9e1] flex flex-wrap items-center justify-between gap-3 py-2">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-[16px] font-semibold tracking-[-0.015em] text-[#1c1917] truncate">
+            <OverflowTooltip
+              as="h1"
+              className="text-[16px] font-semibold tracking-[-0.015em] text-[#1c1917] truncate"
+            >
               {activeDeptName}
-            </h1>
-            <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-2 rounded-full bg-[#efede8] text-[#57534e] text-[12px] font-medium tabular-nums">
+            </OverflowTooltip>
+            <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-2 rounded-full bg-[#efede8] text-[#57534e] text-[12px] font-medium tabular-nums shrink-0">
               {data.total}
             </span>
           </div>

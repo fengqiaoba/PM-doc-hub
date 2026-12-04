@@ -18,6 +18,7 @@ import {
 } from '@pm-doc-hub/shared';
 import { apiGet, apiPost, withBasePath } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { OverflowTooltip } from '../../components/OverflowTooltip';
 import { useToast } from '../../components/Toast';
 
 function formatNowWithSeconds(): string {
@@ -199,14 +200,15 @@ export function AdminAnalyticsPage() {
                     >
                       {idx + 1}
                     </span>
-                    <a
+                    <OverflowTooltip
+                      as="a"
                       href={withBasePath(`/p/${p.id}/`)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="font-medium text-[#1c1917] hover:text-[#0f766e] truncate"
                     >
                       {p.name}
-                    </a>
+                    </OverflowTooltip>
                   </div>
                   <span className="shrink-0 tabular-nums text-[#9a948a] text-[12px]">
                     {p.pv} PV
@@ -324,9 +326,9 @@ export function AdminAnalyticsPage() {
             </div>
             <div className="px-2.5 py-2 rounded-[10px] bg-[#fcfbf9] border border-[#e5e2da]">
               <div className="text-[#9a948a] text-[11px]">最近时间</div>
-              <div className="font-semibold mt-0.5 text-[#1c1917] tabular-nums truncate">
+              <OverflowTooltip as="div" className="font-semibold mt-0.5 text-[#1c1917] tabular-nums truncate">
                 {formatDateTime(overview.backup.lastBackupAt)}
-              </div>
+              </OverflowTooltip>
             </div>
             <div className="px-2.5 py-2 rounded-[10px] bg-[#fcfbf9] border border-[#e5e2da]">
               <div className="text-[#9a948a] text-[11px]">保留份数</div>
@@ -342,7 +344,9 @@ export function AdminAnalyticsPage() {
             ) : (
               overview.backup.backups.map((b) => (
                 <div key={b.fileName} className="px-3 py-1.5 flex items-center justify-between">
-                  <span className="font-mono text-[#292524] truncate">{b.fileName}</span>
+                  <OverflowTooltip as="span" className="font-mono text-[#292524] truncate">
+                    {b.fileName}
+                  </OverflowTooltip>
                   <span className="text-[#9a948a] shrink-0 ml-2 tabular-nums">
                     {formatBytes(b.sizeBytes)} · {formatDateTime(b.createdAt)}
                   </span>

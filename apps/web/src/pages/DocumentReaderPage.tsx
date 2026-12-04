@@ -4,6 +4,7 @@ import type { DocumentKind, ProjectDocumentResponse } from '@pm-doc-hub/shared';
 import { apiGet } from '../lib/api';
 import { useTopnavHeader } from '../lib/topnav-context';
 import { MarkdownViewer, type TocHeading } from '../components/MarkdownViewer';
+import { OverflowTooltipRegion } from '../components/OverflowTooltip';
 import { useToast } from '../components/Toast';
 
 function splitDateHeading(text: string): { date?: string; label: string } {
@@ -136,28 +137,33 @@ export function DocumentReaderPage() {
                   const active = activeHeadingId === h.id;
                   const parsed = isChangelog ? splitDateHeading(h.text) : { label: h.text };
                   return (
-                    <button
-                      key={h.id}
-                      type="button"
-                      title={h.text}
-                      onClick={() => scrollToHeading(h.id)}
-                      className={`w-full text-left flex flex-col gap-0.5 py-1.5 rounded-[8px] leading-[1.4] transition-colors cursor-pointer ${
-                        h.level >= 3 ? 'pl-[18px] pr-2 text-[12px]' : 'px-2 text-[12.5px]'
-                      } ${
-                        active
-                          ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
-                          : h.level >= 3
-                            ? 'text-[#9a948a] hover:bg-[#efede8] hover:text-[#1c1917]'
-                            : 'text-[#57534e] hover:bg-[#efede8] hover:text-[#1c1917]'
-                      }`}
-                    >
-                      {parsed.date && (
-                        <span className="text-[11px] leading-tight font-medium text-[#9a948a] tabular-nums">
-                          {parsed.date}
-                        </span>
+                    <OverflowTooltipRegion key={h.id} text={h.text}>
+                      {({ measureRef, triggerHandlers }) => (
+                        <button
+                          type="button"
+                          onClick={() => scrollToHeading(h.id)}
+                          {...triggerHandlers}
+                          className={`w-full text-left flex flex-col gap-0.5 py-1.5 rounded-[8px] leading-[1.4] transition-colors cursor-pointer ${
+                            h.level >= 3 ? 'pl-[18px] pr-2 text-[12px]' : 'px-2 text-[12.5px]'
+                          } ${
+                            active
+                              ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
+                              : h.level >= 3
+                                ? 'text-[#9a948a] hover:bg-[#efede8] hover:text-[#1c1917]'
+                                : 'text-[#57534e] hover:bg-[#efede8] hover:text-[#1c1917]'
+                          }`}
+                        >
+                          {parsed.date && (
+                            <span className="text-[11px] leading-tight font-medium text-[#9a948a] tabular-nums">
+                              {parsed.date}
+                            </span>
+                          )}
+                          <span ref={measureRef} className="w-full truncate">
+                            {parsed.label}
+                          </span>
+                        </button>
                       )}
-                      <span className="truncate">{parsed.label}</span>
-                    </button>
+                    </OverflowTooltipRegion>
                   );
                 })}
               </nav>

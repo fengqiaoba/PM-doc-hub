@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatDateTime, type ProjectItem } from '@pm-doc-hub/shared';
 import { apiGet, withBasePath } from '../lib/api';
+import { OverflowTooltip, OverflowTooltipRegion } from './OverflowTooltip';
 
 interface ProjectCardProps {
   project: ProjectItem;
@@ -164,15 +165,16 @@ export function ProjectCard({
 
       {/* Body: 2-Line Title + Asset Collection Status (Prototype/PRD/Changelog) + Uploader & Tags */}
       <div className="flex-1 flex flex-col gap-2 px-3.5 pt-3 pb-[11px] cursor-pointer">
-        <a
+        <OverflowTooltip
+          as="a"
           href={prototypeUrl}
           target="_blank"
           rel="noopener noreferrer"
-          title={project.name}
+          text={project.name}
           className="line-clamp-2 min-h-[2.6em] text-[14px] font-semibold leading-[1.38] text-[#1c1917] hover:text-[#0f766e] transition-colors break-words"
         >
           {project.name}
-        </a>
+        </OverflowTooltip>
 
         {/* Single-Row Color-Coded Asset Version Tags: 原型 / PRD / 迭代 */}
         <div
@@ -259,13 +261,19 @@ export function ProjectCard({
         </div>
 
         <div className="flex items-center justify-between gap-2 min-w-0 mt-auto">
-          <span
-            className="inline-flex items-center gap-1.5 min-w-0 text-[12px] text-[#57534e]"
-            title={uploaderText}
-          >
-            <UserRound className="w-3 h-3 text-[#9a948a] shrink-0" />
-            <span className="truncate">{uploaderText}</span>
-          </span>
+          <OverflowTooltipRegion text={uploaderText}>
+            {({ measureRef, triggerHandlers }) => (
+              <span
+                className="inline-flex items-center gap-1.5 min-w-0 text-[12px] text-[#57534e]"
+                {...triggerHandlers}
+              >
+                <UserRound className="w-3 h-3 text-[#9a948a] shrink-0" />
+                <span ref={measureRef} className="truncate">
+                  {uploaderText}
+                </span>
+              </span>
+            )}
+          </OverflowTooltipRegion>
 
           <span className="inline-flex items-center gap-1 shrink-0">
             <span className={`status-pill ${project.shareEnabled ? 'status-pill-teal' : ''}`}>

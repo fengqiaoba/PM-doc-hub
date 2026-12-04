@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { formatDateTime, type LoginLogItem, type PaginatedResult } from '@pm-doc-hub/shared';
 import { apiGet } from '../../lib/api';
+import { OverflowTooltip } from '../../components/OverflowTooltip';
 import { useToast } from '../../components/Toast';
 
 export function AdminLoginLogsPage() {
@@ -139,12 +140,13 @@ export function AdminLoginLogsPage() {
                     <td className="py-2.5 px-3 font-mono text-[12px] text-[#57534e]">
                       {l.ip || '-'}
                     </td>
-                    <td
+                    <OverflowTooltip
+                      as="td"
+                      text={l.userAgent || ''}
                       className="py-2.5 px-4 text-[12px] text-[#9a948a] max-w-[260px] truncate"
-                      title={l.userAgent || ''}
                     >
                       {l.userAgent || '-'}
-                    </td>
+                    </OverflowTooltip>
                   </tr>
                 ))
               )}

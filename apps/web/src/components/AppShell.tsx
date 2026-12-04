@@ -20,6 +20,7 @@ import {
 import { ROLE_LABELS } from '@pm-doc-hub/shared';
 import { useAuth } from '../lib/auth';
 import { TopnavHeaderContext, type TopnavDocHeader } from '../lib/topnav-context';
+import { OverflowTooltip } from './OverflowTooltip';
 import logoImg from '../assets/logo.jpg';
 
 const ROUTE_TRAILS: Record<string, Array<{ label: string; to?: string }>> = {
@@ -60,7 +61,11 @@ function SideNavItem({ to, label, icon, collapsed, active, onNavigate }: SideNav
       }`}
     >
       <span className="shrink-0">{icon}</span>
-      {!collapsed && <span className="truncate">{label}</span>}
+      {!collapsed && (
+        <OverflowTooltip as="span" className="truncate">
+          {label}
+        </OverflowTooltip>
+      )}
     </Link>
   );
 }
@@ -279,12 +284,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </h1>
                     <div className="flex items-center justify-end gap-2 min-w-0">
                       {docHeader.meta && (
-                        <span
+                        <OverflowTooltip
+                          as="span"
                           className="text-[13px] text-[#57534e] text-right truncate max-w-full"
-                          title={docHeader.meta}
                         >
                           {docHeader.meta}
-                        </span>
+                        </OverflowTooltip>
                       )}
                       {docHeader.rightSlot}
                     </div>
@@ -298,13 +303,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   const isLast = idx === trail.length - 1;
                   return (
                     <React.Fragment key={`${item.label}-${idx}`}>
-                      {idx > 0 && <span className="text-[#c2bcb0] text-[13px]">/</span>}
+                      {idx > 0 && <span className="text-[#c2bcb0] text-[13px] shrink-0">/</span>}
                       {item.to && !isLast ? (
-                        <Link to={item.to} className="hover:text-[#1c1917] transition-colors">
+                        <Link to={item.to} className="hover:text-[#1c1917] transition-colors shrink-0">
                           {item.label}
                         </Link>
                       ) : (
-                        <span
+                        <OverflowTooltip
+                          as="span"
                           className={
                             isLast
                               ? 'text-[#1c1917] text-[14px] font-semibold tracking-[-0.01em] truncate'
@@ -312,7 +318,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           }
                         >
                           {item.label}
-                        </span>
+                        </OverflowTooltip>
                       )}
                     </React.Fragment>
                   );
@@ -332,12 +338,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     {user.displayName.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="hidden sm:grid text-left leading-tight">
-                    <span className="text-[13px] font-medium text-[#1c1917] max-w-[110px] truncate">
+                    <OverflowTooltip
+                      as="span"
+                      disabled={userMenuOpen}
+                      className="text-[13px] font-medium text-[#1c1917] max-w-[110px] truncate"
+                    >
                       {user.displayName}
-                    </span>
-                    <span className="text-[11px] text-[#9a948a] max-w-[110px] truncate">
+                    </OverflowTooltip>
+                    <OverflowTooltip
+                      as="span"
+                      disabled={userMenuOpen}
+                      className="text-[11px] text-[#9a948a] max-w-[110px] truncate"
+                    >
                       {user.departmentName || ROLE_LABELS[user.role]}
-                    </span>
+                    </OverflowTooltip>
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-[#9a948a]" />
                 </button>
@@ -345,12 +359,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {userMenuOpen && (
                   <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#e5e2da] rounded-[12px] shadow-[0_18px_40px_-14px_rgba(28,25,23,0.16),0_2px_8px_rgba(28,25,23,0.05)] p-1.5 z-50">
                     <div className="px-2.5 py-2 border-b border-[#ece9e1] mb-1">
-                      <div className="text-[13px] font-semibold text-[#1c1917] truncate">
+                      <OverflowTooltip
+                        as="div"
+                        className="text-[13px] font-semibold text-[#1c1917] truncate"
+                      >
                         {user.displayName}
-                      </div>
-                      <div className="text-[11.5px] text-[#9a948a] truncate">
+                      </OverflowTooltip>
+                      <OverflowTooltip
+                        as="div"
+                        className="text-[11.5px] text-[#9a948a] truncate"
+                      >
                         @{user.username} · {ROLE_LABELS[user.role]}
-                      </div>
+                      </OverflowTooltip>
                     </div>
                     <Link
                       to="/profile"

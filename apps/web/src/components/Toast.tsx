@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 type ToastKind = 'success' | 'error' | 'info';
@@ -21,18 +21,38 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<ToastMessage[]>([]);
-
-  const push = useCallback((kind: ToastKind, text: string) => {
-    const id = Date.now() + Math.random();
-    setItems((prev) => [...prev.slice(-3), { id, kind, text }]);
-    setTimeout(() => {
-      setItems((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
-  }, []);
+  const timersRef = useRef<Map<number, number>>(new Map());
 
   const dismiss = useCallback((id: number) => {
+    const timer = timersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      timersRef.current.delete(id);
+    }
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const push = useCallback(
+    (kind: ToastKind, text: string) => {
+      setItems((prev) => {
+        // Deduplicate identical active toasts so concurrent failed requests don't stack duplicates.
+        const existing = prev.find((t) => t.kind === kind && t.text === text);
+        if (existing) {
+          const oldTimer = timersRef.current.get(existing.id);
+          if (oldTimer !== undefined) window.clearTimeout(oldTimer);
+          const refreshedTimer = window.setTimeout(() => dismiss(existing.id), 3400);
+          timersRef.current.set(existing.id, refreshedTimer);
+          return prev;
+        }
+
+        const id = Date.now() + Math.random();
+        const timer = window.setTimeout(() => dismiss(id), 3400);
+        timersRef.current.set(id, timer);
+        return [...prev.slice(-3), { id, kind, text }];
+      });
+    },
+    [dismiss],
+  );
 
   const contextValue = useMemo<ToastContextValue>(
     () => ({

@@ -12,6 +12,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { DepartmentTree } from '../../components/DepartmentTree';
 import { Modal } from '../../components/Modal';
+import { OverflowTooltip } from '../../components/OverflowTooltip';
 import { useToast } from '../../components/Toast';
 
 export function AdminOrganizationPage() {
@@ -476,7 +477,7 @@ export function AdminOrganizationPage() {
               </label>
               <div className="max-h-36 overflow-y-auto border border-[#e5e2da] rounded-[10px] p-2.5 grid grid-cols-2 gap-2 bg-[#fcfbf9]">
                 {departments.map((d) => (
-                  <label key={d.id} className="flex items-center gap-2 text-[12.5px] text-[#292524] cursor-pointer">
+                  <label key={d.id} className="flex items-center gap-2 text-[12.5px] text-[#292524] cursor-pointer min-w-0">
                     <input
                       type="checkbox"
                       checked={uManagedDeptIds.includes(d.id)}
@@ -484,9 +485,11 @@ export function AdminOrganizationPage() {
                         if (e.target.checked) setUManagedDeptIds((prev) => [...prev, d.id]);
                         else setUManagedDeptIds((prev) => prev.filter((id) => id !== d.id));
                       }}
-                      className="accent-[#0f766e]"
+                      className="accent-[#0f766e] shrink-0"
                     />
-                    <span className="truncate">{d.name}</span>
+                    <OverflowTooltip as="span" className="truncate">
+                      {d.name}
+                    </OverflowTooltip>
                   </label>
                 ))}
               </div>

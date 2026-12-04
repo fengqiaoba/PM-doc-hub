@@ -18,6 +18,7 @@ import {
 import { apiPost } from '../lib/api';
 import { GroupPathSelect } from './GroupPathSelect';
 import { Modal } from './Modal';
+import { OverflowTooltip } from './OverflowTooltip';
 import { useToast } from './Toast';
 
 interface FolderFileEntry {
@@ -380,11 +381,14 @@ export function ProjectModal({
                 )}
               </div>
               {isUpdate && project && (
-                <div
-                  className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]"
-                  title={`当前原型：${project.prototypeFileName} (${currentProtoVer})`}
-                >
-                  <span className="truncate max-w-[230px]">当前：{project.prototypeFileName}</span>
+                <div className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]">
+                  <OverflowTooltip
+                    as="span"
+                    text={project.prototypeFileName}
+                    className="truncate max-w-[230px]"
+                  >
+                    当前：{project.prototypeFileName}
+                  </OverflowTooltip>
                   <span className="px-1.5 py-0.5 rounded-[5px] bg-[#e6f4f1] text-[#0f766e] font-semibold tabular-nums shrink-0">
                     {currentProtoVer}
                   </span>
@@ -422,7 +426,10 @@ export function ProjectModal({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-[#1c1917] truncate">
+                  <OverflowTooltip
+                    as="div"
+                    className="text-[13px] font-semibold text-[#1c1917] truncate"
+                  >
                     {archiveFile
                       ? archiveFile.name
                       : folderFiles.length > 0
@@ -430,8 +437,9 @@ export function ProjectModal({
                         : isUpdate
                           ? '拖入新原型以替换（不选则保留当前）'
                           : '拖入原型'}
-                  </div>
-                  <div
+                  </OverflowTooltip>
+                  <OverflowTooltip
+                    as="div"
                     className={`text-[11.5px] truncate ${
                       hasProtoSelected ? 'text-[#0f766e]' : 'text-[#9a948a]'
                     }`}
@@ -441,7 +449,7 @@ export function ProjectModal({
                       : folderFiles.length > 0
                         ? folderFiles[0]?.relativePath
                         : 'HTML、ZIP、RAR 或项目文件夹'}
-                  </div>
+                  </OverflowTooltip>
                 </div>
               </div>
 
@@ -512,9 +520,9 @@ export function ProjectModal({
                 版本号 {protoVersionRequired && <span className="text-[#c4320a]">*</span>}
               </label>
               {isUpdate && currentProtoVer && (
-                <span className="text-[11px] text-[#9a948a] tabular-nums truncate">
+                <OverflowTooltip as="span" className="text-[11px] text-[#9a948a] tabular-nums truncate">
                   当前 {currentProtoVer}
-                </span>
+                </OverflowTooltip>
               )}
             </div>
             <input
@@ -535,17 +543,16 @@ export function ProjectModal({
               <span className="text-[13px] font-semibold text-[#57534e] shrink-0">需求说明书</span>
               {isUpdate && project && (
                 project.hasPrd ? (
-                  <div
-                    className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]"
-                    title={`当前需求说明书：${project.prdFileName} (${currentPrdVer})`}
-                  >
-                    <span
+                  <div className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]">
+                    <OverflowTooltip
+                      as="span"
+                      text={project.prdFileName}
                       className={`truncate max-w-[215px] ${
                         removePrd ? 'line-through text-[#c4320a]' : ''
                       }`}
                     >
                       当前：{project.prdFileName}
-                    </span>
+                    </OverflowTooltip>
                     <span
                       className={`px-1.5 py-0.5 rounded-[5px] font-semibold tabular-nums shrink-0 ${
                         removePrd
@@ -598,7 +605,8 @@ export function ProjectModal({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div
+                  <OverflowTooltip
+                    as="div"
                     className={`text-[13px] font-semibold truncate ${
                       removePrd ? 'text-[#c4320a]' : 'text-[#1c1917]'
                     }`}
@@ -608,8 +616,9 @@ export function ProjectModal({
                       : prdFile
                         ? prdFile.name
                         : '拖入需求说明书'}
-                  </div>
-                  <div
+                  </OverflowTooltip>
+                  <OverflowTooltip
+                    as="div"
                     className={`text-[11.5px] truncate ${
                       removePrd
                         ? 'text-[#b91c1c]/80'
@@ -623,7 +632,7 @@ export function ProjectModal({
                       : prdFile
                         ? `${(prdFile.size / 1024).toFixed(1)} KB · 已选择`
                         : 'Markdown · 单个文件，不超过 5 MB'}
-                  </div>
+                  </OverflowTooltip>
                 </div>
               </div>
 
@@ -687,9 +696,9 @@ export function ProjectModal({
                 版本号 {prdVersionRequired && <span className="text-[#c4320a]">*</span>}
               </label>
               {isUpdate && currentPrdVer && !removePrd && (
-                <span className="text-[11px] text-[#9a948a] tabular-nums truncate">
+                <OverflowTooltip as="span" className="text-[11px] text-[#9a948a] tabular-nums truncate">
                   当前 {currentPrdVer}
-                </span>
+                </OverflowTooltip>
               )}
             </div>
             <input
@@ -723,17 +732,16 @@ export function ProjectModal({
               <span className="text-[13px] font-semibold text-[#57534e] shrink-0">迭代记录</span>
               {isUpdate && project && (
                 project.hasChangelog ? (
-                  <div
-                    className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]"
-                    title={`当前迭代记录：${project.changelogFileName} (${currentChangelogVer})`}
-                  >
-                    <span
+                  <div className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] text-[#78716c]">
+                    <OverflowTooltip
+                      as="span"
+                      text={project.changelogFileName}
                       className={`truncate max-w-[215px] ${
                         removeChangelog ? 'line-through text-[#c4320a]' : ''
                       }`}
                     >
                       当前：{project.changelogFileName}
-                    </span>
+                    </OverflowTooltip>
                     <span
                       className={`px-1.5 py-0.5 rounded-[5px] font-semibold tabular-nums shrink-0 ${
                         removeChangelog
@@ -786,7 +794,8 @@ export function ProjectModal({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div
+                  <OverflowTooltip
+                    as="div"
                     className={`text-[13px] font-semibold truncate ${
                       removeChangelog ? 'text-[#c4320a]' : 'text-[#1c1917]'
                     }`}
@@ -796,8 +805,9 @@ export function ProjectModal({
                       : changelogFile
                         ? changelogFile.name
                         : '拖入迭代记录'}
-                  </div>
-                  <div
+                  </OverflowTooltip>
+                  <OverflowTooltip
+                    as="div"
                     className={`text-[11.5px] truncate ${
                       removeChangelog
                         ? 'text-[#b91c1c]/80'
@@ -811,7 +821,7 @@ export function ProjectModal({
                       : changelogFile
                         ? `${(changelogFile.size / 1024).toFixed(1)} KB · 已选择`
                         : 'Markdown · 单个文件，不超过 5 MB'}
-                  </div>
+                  </OverflowTooltip>
                 </div>
               </div>
 
@@ -875,9 +885,9 @@ export function ProjectModal({
                 版本号 {changelogVersionRequired && <span className="text-[#c4320a]">*</span>}
               </label>
               {isUpdate && currentChangelogVer && !removeChangelog && (
-                <span className="text-[11px] text-[#9a948a] tabular-nums truncate">
+                <OverflowTooltip as="span" className="text-[11px] text-[#9a948a] tabular-nums truncate">
                   当前 {currentChangelogVer}
-                </span>
+                </OverflowTooltip>
               )}
             </div>
             <input

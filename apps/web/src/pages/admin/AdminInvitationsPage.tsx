@@ -10,6 +10,7 @@ import {
 import { apiDelete, apiGet, apiPatch, apiPost, withBasePath } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { Modal } from '../../components/Modal';
+import { OverflowTooltip } from '../../components/OverflowTooltip';
 import { useToast } from '../../components/Toast';
 
 export function AdminInvitationsPage() {
@@ -135,9 +136,9 @@ export function AdminInvitationsPage() {
                       <td className="py-2.5 px-3 text-[#57534e] text-[12.5px]">
                         {inv.expiresAt ? formatDateTime(inv.expiresAt) : '永久有效'}
                       </td>
-                      <td className="py-2.5 px-3 text-[#57534e] max-w-[180px] truncate">
+                      <OverflowTooltip as="td" className="py-2.5 px-3 text-[#57534e] max-w-[180px] truncate">
                         {inv.note || '-'}
-                      </td>
+                      </OverflowTooltip>
                       <td className="py-2.5 px-3">
                         {!inv.isActive ? (
                           <span className="status-pill">已停用</span>

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { OverflowTooltip } from './OverflowTooltip';
 
 interface ModalProps {
   open: boolean;
@@ -51,8 +52,14 @@ export function Modal({
       >
         <div className="min-h-[54px] flex items-center justify-between gap-4 px-5 py-3 border-b border-[#ece9e1] shrink-0">
           <div className="min-w-0">
-            <h3 className="text-[15px] font-semibold text-[#1c1917] truncate">{title}</h3>
-            {subtitle && <p className="text-[12px] text-[#9a948a] mt-0.5 truncate">{subtitle}</p>}
+            <OverflowTooltip as="h3" className="text-[15px] font-semibold text-[#1c1917] truncate">
+              {title}
+            </OverflowTooltip>
+            {subtitle && (
+              <OverflowTooltip as="p" className="text-[12px] text-[#9a948a] mt-0.5 truncate">
+                {subtitle}
+              </OverflowTooltip>
+            )}
           </div>
           <button
             type="button"

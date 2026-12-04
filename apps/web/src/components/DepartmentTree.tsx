@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { buildTree, type DepartmentItem, type TreeNode } from '@pm-doc-hub/shared';
+import { OverflowTooltipRegion } from './OverflowTooltip';
 
 interface DepartmentTreeProps {
   departments: DepartmentItem[];
@@ -108,12 +109,23 @@ export function DepartmentTree({
             )}
           </button>
 
-          <Building2 className="w-[15px] h-[15px] shrink-0 text-[#0f766e]/80" />
-          <span className="flex-1 truncate">{node.name}</span>
+          <OverflowTooltipRegion text={node.name} disabled={isMenuOpen}>
+            {({ measureRef, triggerHandlers }) => (
+              <div
+                className="flex-1 min-w-0 flex items-center gap-1.5"
+                {...triggerHandlers}
+              >
+                <Building2 className="w-[15px] h-[15px] shrink-0 text-[#0f766e]/80" />
+                <span ref={measureRef} className="flex-1 min-w-0 truncate">
+                  {node.name}
+                </span>
+              </div>
+            )}
+          </OverflowTooltipRegion>
 
           <span
-            className={`text-[11.5px] tabular-nums text-[#9a948a] transition-opacity ${
-              editable ? (isMenuOpen ? 'opacity-0' : 'group-hover:opacity-0') : ''
+            className={`shrink-0 text-[11.5px] tabular-nums text-[#9a948a] ${
+              editable ? (isMenuOpen ? 'hidden' : 'inline group-hover:hidden') : ''
             }`}
           >
             {count}
@@ -122,8 +134,8 @@ export function DepartmentTree({
           {/* Hover-only action button */}
           {editable && (
             <div
-              className={`absolute right-1.5 flex items-center transition-opacity ${
-                isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              className={`shrink-0 items-center ${
+                isMenuOpen ? 'flex' : 'hidden group-hover:flex'
               }`}
               onClick={(e) => e.stopPropagation()}
             >

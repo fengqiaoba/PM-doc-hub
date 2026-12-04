@@ -16,6 +16,7 @@ import {
   type TreeNode,
 } from '@pm-doc-hub/shared';
 import { apiGet } from '../lib/api';
+import { OverflowTooltip, OverflowTooltipRegion } from '../components/OverflowTooltip';
 import { ProjectCard } from '../components/ProjectCard';
 import { RevisionsModal } from '../components/RevisionsModal';
 import { useToast } from '../components/Toast';
@@ -164,9 +165,20 @@ export function SquarePage() {
           >
             {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
-          <Folder className="w-[14px] h-[14px] text-[#0f766e]/75 shrink-0" />
-          <span className="flex-1 truncate">{node.name}</span>
-          <span className="text-[11.5px] tabular-nums text-[#9a948a]">
+          <OverflowTooltipRegion text={node.name}>
+            {({ measureRef, triggerHandlers }) => (
+              <div
+                className="flex-1 min-w-0 flex items-center gap-1.5"
+                {...triggerHandlers}
+              >
+                <Folder className="w-[14px] h-[14px] text-[#0f766e]/75 shrink-0" />
+                <span ref={measureRef} className="flex-1 min-w-0 truncate">
+                  {node.name}
+                </span>
+              </div>
+            )}
+          </OverflowTooltipRegion>
+          <span className="shrink-0 text-[11.5px] tabular-nums text-[#9a948a]">
             {node.totalCount ?? node.selfCount ?? 0}
           </span>
         </div>
@@ -266,10 +278,10 @@ export function SquarePage() {
               }`}
             >
               <Folder className="w-[15px] h-[15px] text-[#0f766e] shrink-0" />
-              <span className="flex-1 text-left truncate">
+              <OverflowTooltip as="span" className="flex-1 text-left truncate">
                 {activeEndNode ? `全部 · ${activeEndNode.name}` : '全部公开原型'}
-              </span>
-              <span className="text-[11.5px] tabular-nums text-[#9a948a]">
+              </OverflowTooltip>
+              <span className="shrink-0 text-[11.5px] tabular-nums text-[#9a948a]">
                 {activeEndNode ? (activeEndNode.totalCount ?? 0) : totalPublic}
               </span>
             </button>
@@ -283,22 +295,24 @@ export function SquarePage() {
         {/* Right Gallery */}
         <div className="flex flex-col min-w-0 min-h-0 bg-white">
           <div className="h-[48px] shrink-0 px-5 border-b border-[#ece9e1] flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 text-[13px] text-[#57534e] min-w-0 truncate">
+            <div className="flex items-center gap-1.5 text-[13px] text-[#57534e] min-w-0 overflow-hidden">
               {currentPath.length === 0 ? (
-                <span className="font-semibold text-[#1c1917]">全部公开原型</span>
+                <span className="font-semibold text-[#1c1917] truncate">全部公开原型</span>
               ) : (
                 currentPath.map((c, idx) => (
                   <React.Fragment key={c.id}>
-                    {idx > 0 && <span className="text-[#c2bcb0]">/</span>}
-                    <button
+                    {idx > 0 && <span className="text-[#c2bcb0] shrink-0">/</span>}
+                    <OverflowTooltip
+                      as="button"
                       type="button"
+                      text={c.name}
                       onClick={() => updateQuery({ categoryId: c.id })}
-                      className={`hover:text-[#0f766e] cursor-pointer ${
+                      className={`hover:text-[#0f766e] cursor-pointer truncate min-w-0 ${
                         idx === currentPath.length - 1 ? 'font-semibold text-[#1c1917]' : ''
                       }`}
                     >
                       {c.name}
-                    </button>
+                    </OverflowTooltip>
                   </React.Fragment>
                 ))
               )}

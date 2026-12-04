@@ -16,6 +16,7 @@ import {
   type RevisionAction,
 } from '@pm-doc-hub/shared';
 import { apiGet, apiPost, withBasePath } from '../lib/api';
+import { OverflowTooltip } from './OverflowTooltip';
 import { useToast } from './Toast';
 
 interface DiffResponse {
@@ -236,9 +237,9 @@ export function RevisionsModal({
             <History className="w-[18px] h-[18px] text-[#0f766e] shrink-0" />
             <h3 className="text-[15.5px] font-semibold text-[#1c1917] shrink-0">历史版本</h3>
             <span className="h-4 w-px bg-[#e5e2da] shrink-0" />
-            <span className="text-[13.5px] text-[#78716c] truncate" title={project.name}>
+            <OverflowTooltip as="span" className="text-[13.5px] text-[#78716c] truncate">
               {project.name}
-            </span>
+            </OverflowTooltip>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -336,9 +337,9 @@ export function RevisionsModal({
                   {formatDateTimeSeconds(selectedRev.createdAt)}
                 </span>
                 {selectedRev.note && (
-                  <span className="text-[12px] text-[#9a948a] truncate max-w-[320px]">
+                  <OverflowTooltip as="span" className="text-[12px] text-[#9a948a] truncate max-w-[320px]">
                     备注：{selectedRev.note}
-                  </span>
+                  </OverflowTooltip>
                 )}
               </div>
 
@@ -348,12 +349,12 @@ export function RevisionsModal({
                   <div className="flex items-center gap-4 min-w-0 flex-1">
                     <span className="w-[76px] shrink-0 text-[13px] text-[#78716c]">原型</span>
                     <div className="flex items-center gap-2 min-w-0">
-                      <span
+                      <OverflowTooltip
+                        as="span"
                         className="text-[13.5px] font-semibold text-[#1c1917] truncate"
-                        title={selectedRev.prototypeFileName}
                       >
                         {selectedRev.prototypeFileName}
-                      </span>
+                      </OverflowTooltip>
                       <span className={neutralVerClass}>
                         {selectedRev.prototypeVersion || `v.${selectedRev.revisionNumber}`}
                       </span>
@@ -391,12 +392,12 @@ export function RevisionsModal({
                     <span className="w-[76px] shrink-0 text-[13px] text-[#78716c]">需求说明书</span>
                     {selectedRev.hasPrd ? (
                       <div className="flex items-center gap-2 min-w-0">
-                        <span
+                        <OverflowTooltip
+                          as="span"
                           className="text-[13.5px] font-semibold text-[#1c1917] truncate"
-                          title={selectedRev.prdFileName}
                         >
                           {selectedRev.prdFileName}
-                        </span>
+                        </OverflowTooltip>
                         {selectedRev.prdVersion && (
                           <span className={neutralVerClass}>{selectedRev.prdVersion}</span>
                         )}
@@ -437,12 +438,12 @@ export function RevisionsModal({
                     <span className="w-[76px] shrink-0 text-[13px] text-[#78716c]">迭代记录</span>
                     {selectedRev.hasChangelog ? (
                       <div className="flex items-center gap-2 min-w-0">
-                        <span
+                        <OverflowTooltip
+                          as="span"
                           className="text-[13.5px] font-semibold text-[#1c1917] truncate"
-                          title={selectedRev.changelogFileName}
                         >
                           {selectedRev.changelogFileName}
-                        </span>
+                        </OverflowTooltip>
                         {selectedRev.changelogVersion && (
                           <span className={neutralVerClass}>{selectedRev.changelogVersion}</span>
                         )}
@@ -510,14 +511,14 @@ export function RevisionsModal({
                   <div className="min-w-0 space-y-2">
                     <div className="text-[12px] text-[#78716c]">原型</div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        title={compareRev.prototypeFileName}
+                      <OverflowTooltip
+                        as="span"
                         className={`text-[13px] max-w-full truncate ${
                           protoNameDiff ? addedChipClass : 'font-semibold text-[#1c1917]'
                         }`}
                       >
                         {compareRev.prototypeFileName}
-                      </span>
+                      </OverflowTooltip>
                       <span
                         className={`text-[12px] tabular-nums shrink-0 ${
                           protoVerDiff ? addedChipClass : neutralVerClass
@@ -565,8 +566,8 @@ export function RevisionsModal({
                     </div>
                     {compareRev.hasPrd ? (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          title={compareRev.prdFileName}
+                        <OverflowTooltip
+                          as="span"
                           className={`text-[13px] max-w-full truncate ${
                             prdNameDiff || prdTextChanged
                               ? addedChipClass
@@ -574,7 +575,7 @@ export function RevisionsModal({
                           }`}
                         >
                           {compareRev.prdFileName}
-                        </span>
+                        </OverflowTooltip>
                         {compareRev.prdVersion && (
                           <span
                             className={`text-[12px] tabular-nums shrink-0 ${
@@ -630,8 +631,8 @@ export function RevisionsModal({
                     </div>
                     {compareRev.hasChangelog ? (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          title={compareRev.changelogFileName}
+                        <OverflowTooltip
+                          as="span"
                           className={`text-[13px] max-w-full truncate ${
                             changelogNameDiff || changelogTextChanged
                               ? addedChipClass
@@ -639,7 +640,7 @@ export function RevisionsModal({
                           }`}
                         >
                           {compareRev.changelogFileName}
-                        </span>
+                        </OverflowTooltip>
                         {compareRev.changelogVersion && (
                           <span
                             className={`text-[12px] tabular-nums shrink-0 ${
@@ -696,14 +697,14 @@ export function RevisionsModal({
                   <div className="min-w-0 space-y-2">
                     <div className="text-[12px] text-[#78716c]">原型</div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        title={refRev.prototypeFileName}
+                      <OverflowTooltip
+                        as="span"
                         className={`text-[13px] max-w-full truncate ${
                           protoNameDiff ? removedChipClass : 'font-semibold text-[#1c1917]'
                         }`}
                       >
                         {refRev.prototypeFileName}
-                      </span>
+                      </OverflowTooltip>
                       <span
                         className={`text-[12px] tabular-nums shrink-0 ${
                           protoVerDiff ? removedChipClass : neutralVerClass
@@ -731,8 +732,8 @@ export function RevisionsModal({
                     <div className="text-[12px] text-[#78716c]">需求说明书</div>
                     {refRev.hasPrd ? (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          title={refRev.prdFileName}
+                        <OverflowTooltip
+                          as="span"
                           className={`text-[13px] max-w-full truncate ${
                             prdNameDiff || prdTextChanged
                               ? removedChipClass
@@ -740,7 +741,7 @@ export function RevisionsModal({
                           }`}
                         >
                           {refRev.prdFileName}
-                        </span>
+                        </OverflowTooltip>
                         {refRev.prdVersion && (
                           <span
                             className={`text-[12px] tabular-nums shrink-0 ${
@@ -775,8 +776,8 @@ export function RevisionsModal({
                     <div className="text-[12px] text-[#78716c]">迭代记录</div>
                     {refRev.hasChangelog ? (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          title={refRev.changelogFileName}
+                        <OverflowTooltip
+                          as="span"
                           className={`text-[13px] max-w-full truncate ${
                             changelogNameDiff || changelogTextChanged
                               ? removedChipClass
@@ -784,7 +785,7 @@ export function RevisionsModal({
                           }`}
                         >
                           {refRev.changelogFileName}
-                        </span>
+                        </OverflowTooltip>
                         {refRev.changelogVersion && (
                           <span
                             className={`text-[12px] tabular-nums shrink-0 ${

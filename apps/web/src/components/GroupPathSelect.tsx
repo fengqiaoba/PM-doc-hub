@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Inbox } from 'lucide-react';
 import type { PrototypeGroupItem } from '@pm-doc-hub/shared';
 import { GroupFolderIcon } from './GroupFolderIcon';
+import { OverflowTooltip, OverflowTooltipRegion } from './OverflowTooltip';
 
 interface GroupPathSelectProps {
   groups: PrototypeGroupItem[];
@@ -142,9 +143,9 @@ export function GroupPathSelect({
                 color={selected.color || '#0f766e'}
                 className="w-[16px] h-[16px] shrink-0"
               />
-              <span className="text-[#1c1917] truncate" title={selected.path}>
+              <OverflowTooltip as="span" text={selected.path} disabled={open} className="text-[#1c1917] truncate">
                 {selected.path}
-              </span>
+              </OverflowTooltip>
             </>
           ) : (
             <>
@@ -189,31 +190,35 @@ export function GroupPathSelect({
             {options.map((opt) => {
               const isSelected = opt.id === value;
               return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    onChange(opt.id);
-                    setOpen(false);
-                  }}
-                  style={{ paddingLeft: `${10 + opt.depth * 14}px` }}
-                  className={`w-full pr-2.5 py-2 rounded-[8px] flex items-center justify-between gap-2 text-[13px] transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
-                      : 'text-[#292524] hover:bg-[#efede8]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <GroupFolderIcon
-                      color={opt.color || '#0f766e'}
-                      className="w-[16px] h-[16px] shrink-0"
-                    />
-                    <span className="truncate" title={opt.path}>
-                      {opt.name}
-                    </span>
-                  </span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[#0f766e] shrink-0" />}
-                </button>
+                <OverflowTooltipRegion key={opt.id} text={opt.path}>
+                  {({ measureRef, triggerHandlers }) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange(opt.id);
+                        setOpen(false);
+                      }}
+                      {...triggerHandlers}
+                      style={{ paddingLeft: `${10 + opt.depth * 14}px` }}
+                      className={`w-full pr-2.5 py-2 rounded-[8px] flex items-center justify-between gap-2 text-[13px] transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
+                          : 'text-[#292524] hover:bg-[#efede8]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <GroupFolderIcon
+                          color={opt.color || '#0f766e'}
+                          className="w-[16px] h-[16px] shrink-0"
+                        />
+                        <span ref={measureRef} className="truncate">
+                          {opt.name}
+                        </span>
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[#0f766e] shrink-0" />}
+                    </button>
+                  )}
+                </OverflowTooltipRegion>
               );
             })}
           </div>,

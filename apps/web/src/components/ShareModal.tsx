@@ -3,6 +3,7 @@ import { Copy, Eye, EyeOff, KeyRound, Link2, RefreshCw, ShieldCheck } from 'luci
 import type { ProjectItem, ProjectShareDetail } from '@pm-doc-hub/shared';
 import { apiGet, apiPatch } from '../lib/api';
 import { Modal } from './Modal';
+import { OverflowTooltip } from './OverflowTooltip';
 import { useToast } from './Toast';
 
 interface ShareModalProps {
@@ -12,11 +13,38 @@ interface ShareModalProps {
   onUpdated: () => void;
 }
 
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below when Clipboard API is unavailable or blocked after async calls.
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    textarea.style.pointerEvents = 'none';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProps) {
   const toast = useToast();
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [savingAction, setSavingAction] = useState<'save' | 'save-and-copy' | 'reset' | null>(null);
   const [share, setShare] = useState<ProjectShareDetail | null>(null);
+  const saving = savingAction !== null;
 
   const [enabled, setEnabled] = useState(false);
   const [password, setPassword] = useState('');
@@ -49,8 +77,24 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
 
   const fullUrl = share ? `${window.location.origin}${share.sharePath}` : '';
 
-  const handleSave = async (extra: { resetCode?: boolean; clearPassword?: boolean } = {}) => {
-    setSaving(true);
+  const buildInviteText = (target: ProjectShareDetail) => {
+    const url = `${window.location.origin}${target.sharePath}`;
+    const lines = [
+      `【原型分享】${project.name}${project.prototypeVersion ? ` (${project.prototypeVersion})` : ''}`,
+      `访问链接：${url}`,
+    ];
+    if (target.sharePassword) lines.push(`访问密码：${target.sharePassword}`);
+    if (target.shareExpiresAt) {
+      lines.push(`有效期至：${new Date(target.shareExpiresAt).toLocaleString('zh-CN')}`);
+    }
+    return lines.join('\n');
+  };
+
+  const handleSave = async (
+    extra: { resetCode?: boolean; clearPassword?: boolean; copyAfterSave?: boolean } = {},
+  ) => {
+    const action = extra.resetCode ? 'reset' : extra.copyAfterSave ? 'save-and-copy' : 'save';
+    setSavingAction(action);
     try {
       const payload: Record<string, unknown> = {
         shareEnabled: enabled,
@@ -70,30 +114,38 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
       setShare(res.share);
       setEnabled(res.share.shareEnabled);
       setPassword(res.share.sharePassword || '');
-      toast.success(extra.resetCode ? '分享链接已重置，旧链接立即失效' : '分享设置已保存');
       onUpdated();
+
+      if (extra.copyAfterSave && res.share.shareEnabled) {
+        const copied = await copyTextToClipboard(buildInviteText(res.share));
+        if (copied) {
+          toast.success('分享设置已保存，并已复制分享文案到剪贴板');
+          onClose();
+        } else {
+          toast.info('分享设置已保存，但自动复制失败，请手动复制文案');
+        }
+        return;
+      }
+
+      toast.success(extra.resetCode ? '分享链接已重置，旧链接立即失效' : '分享设置已保存');
       if (!extra.resetCode) {
         onClose();
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '保存失败');
     } finally {
-      setSaving(false);
+      setSavingAction(null);
     }
   };
 
   const handleCopyInviteText = async () => {
     if (!share) return;
-    const lines = [
-      `【原型分享】${project.name}${project.prototypeVersion ? ` (${project.prototypeVersion})` : ''}`,
-      `访问链接：${fullUrl}`,
-    ];
-    if (share.sharePassword) lines.push(`访问密码：${share.sharePassword}`);
-    if (share.shareExpiresAt) {
-      lines.push(`有效期至：${new Date(share.shareExpiresAt).toLocaleString('zh-CN')}`);
+    const copied = await copyTextToClipboard(buildInviteText(share));
+    if (copied) {
+      toast.success('已复制完整分享文案到剪贴板');
+    } else {
+      toast.error('复制失败，请手动复制分享链接');
     }
-    await navigator.clipboard.writeText(lines.join('\n'));
-    toast.success('已复制完整分享文案到剪贴板');
   };
 
   return (
@@ -108,14 +160,26 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
           <button type="button" onClick={onClose} className="btn-paper">
             关闭
           </button>
-          <button
-            type="button"
-            disabled={saving || loading}
-            onClick={() => handleSave()}
-            className="btn-primary"
-          >
-            {saving ? '保存中...' : '保存设置'}
-          </button>
+          {enabled ? (
+            <button
+              type="button"
+              disabled={saving || loading}
+              onClick={() => handleSave({ copyAfterSave: true })}
+              className="btn-primary"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{savingAction === 'save-and-copy' ? '保存中...' : '保存并复制'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving || loading}
+              onClick={() => handleSave()}
+              className="btn-primary"
+            >
+              {savingAction === 'save' ? '保存中...' : '保存设置'}
+            </button>
+          )}
         </>
       }
     >
@@ -147,9 +211,11 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
                 <div className="space-y-1.5">
                   <label className="block text-[12.5px] font-medium text-[#1c1917]">专属分享链接</label>
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 flex items-center gap-2 px-3 h-[34px] rounded-[9px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] font-mono text-[#292524] truncate">
+                    <div className="flex-1 flex items-center gap-2 px-3 h-[34px] rounded-[9px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] font-mono text-[#292524] min-w-0">
                       <Link2 className="w-3.5 h-3.5 text-[#9a948a] shrink-0" />
-                      <span className="truncate">{fullUrl}</span>
+                      <OverflowTooltip as="span" className="truncate">
+                        {fullUrl}
+                      </OverflowTooltip>
                     </div>
                     <button
                       type="button"

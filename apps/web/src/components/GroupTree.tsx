@@ -22,6 +22,7 @@ import {
 import { GroupColorPicker } from './GroupColorPicker';
 import { GroupFolderIcon } from './GroupFolderIcon';
 import { Modal } from './Modal';
+import { OverflowTooltipRegion } from './OverflowTooltip';
 
 interface GroupTreeProps {
   groups: PrototypeGroupItem[];
@@ -200,14 +201,24 @@ export function GroupTree({
             )}
           </button>
 
-          <GroupFolderIcon color={node.color} size={17} />
-
-          <span className="flex-1 truncate">{node.name}</span>
+          <OverflowTooltipRegion text={node.name} disabled={isMenuOpen}>
+            {({ measureRef, triggerHandlers }) => (
+              <div
+                className="flex-1 min-w-0 flex items-center gap-2"
+                {...triggerHandlers}
+              >
+                <GroupFolderIcon color={node.color} size={17} />
+                <span ref={measureRef} className="flex-1 min-w-0 truncate">
+                  {node.name}
+                </span>
+              </div>
+            )}
+          </OverflowTooltipRegion>
 
           {/* Circular Count Badge matching reference screenshot */}
           <span
-            className={`min-w-[24px] h-[24px] px-1.5 rounded-full inline-flex items-center justify-center text-[11.5px] tabular-nums transition-opacity ${
-              isMenuOpen ? 'opacity-0' : 'group-hover:opacity-0'
+            className={`shrink-0 min-w-[24px] h-[24px] px-1.5 rounded-full items-center justify-center text-[11.5px] tabular-nums ${
+              isMenuOpen ? 'hidden' : 'inline-flex group-hover:hidden'
             } ${
               isSelected
                 ? 'bg-white text-[#0f766e] font-semibold shadow-2xs'
@@ -219,8 +230,8 @@ export function GroupTree({
 
           {/* Hover-only actions matching screenshot: FolderPlus + More (...) */}
           <div
-            className={`absolute right-2 flex items-center gap-0.5 transition-opacity ${
-              isMenuOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            className={`shrink-0 items-center gap-0.5 ${
+              isMenuOpen ? 'flex' : 'hidden group-hover:flex'
             }`}
             onClick={(e) => e.stopPropagation()}
           >

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { formatBytes, formatDateTime, type ProjectItem } from '@pm-doc-hub/shared';
 import { withBasePath } from '../lib/api';
+import { OverflowTooltip } from './OverflowTooltip';
 
 interface ProjectTableProps {
   projects: ProjectItem[];
@@ -106,9 +107,12 @@ export function ProjectTable({
                     rel="noopener noreferrer"
                     className="group block max-w-[260px]"
                   >
-                    <div className="font-semibold text-[#1c1917] group-hover:text-[#0f766e] truncate">
+                    <OverflowTooltip
+                      as="div"
+                      className="font-semibold text-[#1c1917] group-hover:text-[#0f766e] truncate"
+                    >
                       {project.name}
-                    </div>
+                    </OverflowTooltip>
                     <div className="text-[11.5px] text-[#9a948a] mt-0.5 flex items-center gap-1.5">
                       <span>{formatBytes(project.sizeBytes)}</span>
                       <span>·</span>
@@ -116,16 +120,25 @@ export function ProjectTable({
                     </div>
                   </a>
                 </td>
-                <td className="py-2.5 px-3 text-[#57534e] max-w-[120px] truncate">
+                <OverflowTooltip
+                  as="td"
+                  className="py-2.5 px-3 text-[#57534e] max-w-[120px] truncate"
+                >
                   {project.groupName || '未分组'}
-                </td>
+                </OverflowTooltip>
                 <td className="py-2.5 px-3">
-                  <div className="text-[#292524] text-[12.5px] truncate max-w-[130px]">
+                  <OverflowTooltip
+                    as="div"
+                    className="text-[#292524] text-[12.5px] truncate max-w-[130px]"
+                  >
                     {project.departmentName || '-'}
-                  </div>
-                  <div className="text-[11.5px] text-[#9a948a] truncate max-w-[130px]">
+                  </OverflowTooltip>
+                  <OverflowTooltip
+                    as="div"
+                    className="text-[11.5px] text-[#9a948a] truncate max-w-[130px]"
+                  >
                     {project.ownerName}
-                  </div>
+                  </OverflowTooltip>
                 </td>
                 <td className="py-2.5 px-2.5 text-center">
                   {project.hasPrd ? (
