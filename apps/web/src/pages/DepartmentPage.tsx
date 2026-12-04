@@ -8,7 +8,7 @@ import type {
   ProjectItem,
   PrototypeGroupItem,
 } from '@pm-doc-hub/shared';
-import { apiDelete, apiGet, apiPatch, apiPost, withBasePath } from '../lib/api';
+import { apiDelete, apiGet, apiPost, withBasePath } from '../lib/api';
 import { DepartmentTree } from '../components/DepartmentTree';
 import { ProjectCard } from '../components/ProjectCard';
 import { ProjectTable } from '../components/ProjectTable';
@@ -16,6 +16,7 @@ import { ProjectModal } from '../components/ProjectModal';
 import { EditProjectModal } from '../components/EditProjectModal';
 import { RevisionsModal } from '../components/RevisionsModal';
 import { ShareModal } from '../components/ShareModal';
+import { VisibilityConfirmModal } from '../components/VisibilityConfirmModal';
 import { useToast } from '../components/Toast';
 
 type ScopedProject = ProjectItem & { canManage: boolean };
@@ -48,6 +49,7 @@ export function DepartmentPage() {
   const [metaEditingProject, setMetaEditingProject] = useState<ScopedProject | null>(null);
   const [revisionsProject, setRevisionsProject] = useState<ScopedProject | null>(null);
   const [shareProject, setShareProject] = useState<ScopedProject | null>(null);
+  const [visibilityProject, setVisibilityProject] = useState<ScopedProject | null>(null);
 
   const updateQuery = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
@@ -93,20 +95,8 @@ export function DepartmentPage() {
       ? '全部部门原型'
       : depts.find((d) => d.id === departmentId)?.name ?? '部门原型';
 
-  const handleToggleVisibility = async (project: ProjectItem) => {
-    const nextVis = project.visibility === 'public' ? 'private' : 'public';
-    try {
-      const res = await apiPatch<{ item: ProjectItem }>(`/api/projects/${project.id}`, {
-        visibility: nextVis,
-      });
-      setData((prev) => ({
-        ...prev,
-        items: prev.items.map((i) => (i.id === project.id ? { ...i, ...res.item } : i)),
-      }));
-      toast.success(nextVis === 'public' ? '已公开到广场' : '已设为私有');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败');
-    }
+  const handleToggleVisibility = (project: ProjectItem) => {
+    setVisibilityProject(project as ScopedProject);
   };
 
   const handleCopyShareLink = async (project: ProjectItem) => {
@@ -300,6 +290,19 @@ export function DepartmentPage() {
         onClose={() => setShareProject(null)}
         project={shareProject}
         onUpdated={() => void loadData()}
+      />
+
+      <VisibilityConfirmModal
+        open={Boolean(visibilityProject)}
+        onClose={() => setVisibilityProject(null)}
+        project={visibilityProject}
+        categories={categories}
+        onUpdated={(updated) =>
+          setData((prev) => ({
+            ...prev,
+            items: prev.items.map((i) => (i.id === updated.id ? { ...i, ...updated } : i)),
+          }))
+        }
       />
     </section>
   );

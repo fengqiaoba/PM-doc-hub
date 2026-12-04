@@ -26,6 +26,7 @@ import { ProjectModal } from '../components/ProjectModal';
 import { EditProjectModal } from '../components/EditProjectModal';
 import { RevisionsModal } from '../components/RevisionsModal';
 import { ShareModal } from '../components/ShareModal';
+import { VisibilityConfirmModal } from '../components/VisibilityConfirmModal';
 import { useToast } from '../components/Toast';
 
 export function ProjectsPage() {
@@ -68,6 +69,7 @@ export function ProjectsPage() {
   const [metaEditingProject, setMetaEditingProject] = useState<ProjectItem | null>(null);
   const [revisionsProject, setRevisionsProject] = useState<ProjectItem | null>(null);
   const [shareProject, setShareProject] = useState<ProjectItem | null>(null);
+  const [visibilityProject, setVisibilityProject] = useState<ProjectItem | null>(null);
 
   const updateQuery = useCallback(
     (patch: Record<string, string | null>, resetPage = true) => {
@@ -160,20 +162,8 @@ export function ProjectsPage() {
   const hasActiveFilter =
     visibility !== 'all' || shareStatus !== 'all' || docStatus !== 'all' || sortBy !== 'updatedAt';
 
-  const handleToggleVisibility = async (project: ProjectItem) => {
-    const nextVis = project.visibility === 'public' ? 'private' : 'public';
-    try {
-      const res = await apiPatch<{ item: ProjectItem }>(`/api/projects/${project.id}`, {
-        visibility: nextVis,
-      });
-      setData((prev) => ({
-        ...prev,
-        items: prev.items.map((i) => (i.id === project.id ? res.item : i)),
-      }));
-      toast.success(nextVis === 'public' ? '已公开到公开广场' : '已切换为私有项目');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '切换可见性失败');
-    }
+  const handleToggleVisibility = (project: ProjectItem) => {
+    setVisibilityProject(project);
   };
 
   const handleCopyShareLink = async (project: ProjectItem) => {
@@ -553,6 +543,19 @@ export function ProjectsPage() {
         onClose={() => setShareProject(null)}
         project={shareProject}
         onUpdated={() => void loadProjects()}
+      />
+
+      <VisibilityConfirmModal
+        open={Boolean(visibilityProject)}
+        onClose={() => setVisibilityProject(null)}
+        project={visibilityProject}
+        categories={categories}
+        onUpdated={(updated) =>
+          setData((prev) => ({
+            ...prev,
+            items: prev.items.map((i) => (i.id === updated.id ? updated : i)),
+          }))
+        }
       />
     </section>
   );
