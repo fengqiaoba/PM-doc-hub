@@ -141,82 +141,86 @@ export function ShareModal({ open, onClose, project, onUpdated }: ShareModalProp
             </label>
           </div>
 
-          {share && (
-            <div className="space-y-1.5">
-              <label className="block text-[12.5px] font-medium text-[#1c1917]">专属分享链接</label>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 flex items-center gap-2 px-3 h-[34px] rounded-[9px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] font-mono text-[#292524] truncate">
-                  <Link2 className="w-3.5 h-3.5 text-[#9a948a] shrink-0" />
-                  <span className="truncate">{fullUrl}</span>
+          {enabled && (
+            <>
+              {share && (
+                <div className="space-y-1.5">
+                  <label className="block text-[12.5px] font-medium text-[#1c1917]">专属分享链接</label>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 flex items-center gap-2 px-3 h-[34px] rounded-[9px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] font-mono text-[#292524] truncate">
+                      <Link2 className="w-3.5 h-3.5 text-[#9a948a] shrink-0" />
+                      <span className="truncate">{fullUrl}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyInviteText}
+                      className="btn-paper !text-[#0f766e] !border-[#0f766e]/30 !bg-[rgba(15,118,110,0.09)]"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>复制文案</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        if (window.confirm('重置后原分享链接及已解锁访客凭证将立即失效，确定继续吗？')) {
+                          void handleSave({ resetCode: true });
+                        }
+                      }}
+                      className="btn-paper !px-2.5"
+                      title="重置分享链接"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyInviteText}
-                  className="btn-paper !text-[#0f766e] !border-[#0f766e]/30 !bg-[rgba(15,118,110,0.09)]"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>复制文案</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => {
-                    if (window.confirm('重置后原分享链接及已解锁访客凭证将立即失效，确定继续吗？')) {
-                      void handleSave({ resetCode: true });
-                    }
-                  }}
-                  className="btn-paper !px-2.5"
-                  title="重置分享链接"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-[12.5px] font-medium text-[#1c1917]">
+                    访问密码（留空免密）
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-3.5 h-3.5 text-[#9a948a] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="设置 4~32 位访问密码"
+                      className="input-paper w-full !pl-8 !pr-9"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9a948a] hover:text-[#1c1917] cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[12.5px] font-medium text-[#1c1917]">
+                    截止有效期（留空永久）
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={expiresAtLocal}
+                    onChange={(e) => setExpiresAtLocal(e.target.value)}
+                    className="input-paper w-full"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="flex items-start gap-2 p-3 rounded-[10px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] text-[#57534e]">
+                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#0f766e]" />
+                <span>
+                  访问密码采用 AES-256-GCM 加密存储；修改密码、重置链接或关闭分享时，系统会自动递增版本号使旧访客凭证立即失效。
+                </span>
+              </div>
+            </>
           )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div className="space-y-1">
-              <label className="block text-[12.5px] font-medium text-[#1c1917]">
-                访问密码（留空免密）
-              </label>
-              <div className="relative">
-                <KeyRound className="w-3.5 h-3.5 text-[#9a948a] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="设置 4~32 位访问密码"
-                  className="input-paper w-full !pl-8 !pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9a948a] hover:text-[#1c1917] cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="block text-[12.5px] font-medium text-[#1c1917]">
-                截止有效期（留空永久）
-              </label>
-              <input
-                type="datetime-local"
-                value={expiresAtLocal}
-                onChange={(e) => setExpiresAtLocal(e.target.value)}
-                className="input-paper w-full"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2 p-3 rounded-[10px] bg-[#fcfbf9] border border-[#e5e2da] text-[12px] text-[#57534e]">
-            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#0f766e]" />
-            <span>
-              访问密码采用 AES-256-GCM 加密存储；修改密码、重置链接或关闭分享时，系统会自动递增版本号使旧访客凭证立即失效。
-            </span>
-          </div>
         </div>
       )}
     </Modal>
