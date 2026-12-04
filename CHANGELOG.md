@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本 2.0.0](./docs/VERSIONING.md) 规范。
 
+## [1.1.3] - 2026-12-04
+
+### 修复
+- **服务重启后预览图任务卡死**：
+  - `PreviewCaptureQueue` 新增启动自恢复机制（`recoverPending()`），服务启动时自动扫描 `preview_status IN ('queued', 'capturing')` 的未完成项目并按 `updatedAt` 倒序重新入队，解决重启后内存队列丢失导致卡片一直停留在「预览图生成中」的问题；
+  - 修复临时预览 HTTP 服务在 `404`（如 `/favicon.ico`）等响应上未关闭 Keep-Alive 导致 `server.close()` 被空闲连接拖住的问题（全响应设置 `Connection: close`、`keepAliveTimeout = 0` 并调用 `closeAllConnections()`）。
+
+### 优化
+- **预览图批量生成提速（复用 Chrome + 并发截图）**：
+  - 队列忙碌期间复用单个 Headless Chrome 实例（只开关独立 `Page`，队列空闲 15 秒后自动回收释放内存，异常断开自动重建，停机时 `dispose()` 优雅关闭）；
+  - 新增 `PREVIEW_CONCURRENCY` 并发配置（默认 `3`，范围 `1–8`）并禁用后台标签页渲染节流，支持执行中重入队防并发写冲突，补充 `preview-queue` 单元测试。
+
 ## [1.1.2] - 2026-12-04
 
 ### 优化
