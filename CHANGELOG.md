@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本 2.0.0](./docs/VERSIONING.md) 规范。
 
+## [1.1.0] - 2026-12-04
+
+### 新增
+- **多目标增量同步 CLI（`pm-sync` 重大升级）**：
+  - 支持 `~/.pm-sync/config.json` 全局工作区与多目标管理（`workspace`、`target set/list/enable/disable/remove`），可同时向本地与云端实例一键同步，原生支持子路径 `BASE_PATH`（如 `/manage`）；
+  - 支持项目级 `.pm-sync.json` 清单与全套命令：`init`、`scan`、`push [--all]`、`pull`、`status` 与防抖实时监听 `watch`；
+  - 引入 **SHA-256 文件内容指纹与确定性目录哈希**，无变更项目自动跳过、零冗余修订；仅修改项目名称或分组时走轻量 `PATCH /api/projects/:id`，不污染历史版本；
+  - 支持 iCloud 占位文件检测、安全 ZIP 解包路径穿越防护及个人中心/README 同步命令指引更新。
+
 ## [1.0.1] - 2026-12-04
 
 ### 优化
