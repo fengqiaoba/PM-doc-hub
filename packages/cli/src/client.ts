@@ -1,114 +1,251 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { packagePrototypeForUpload } from './archiver.js';
-import type { PmSyncConfig } from './config.js';
-import type { ScannedProject } from './scanner.js';
+import { normalizeBaseUrl, type SyncTargetConfig } from './config.js';
+import type { CollectedDocAsset, CollectedPrototypeAsset } from './manifest.js';
+
+export interface SyncStatusUser {
+  id: string;
+  username: string;
+  displayName: string;
+  usedBytes: number;
+  quotaBytes: number;
+}
+
+export interface SyncStatusProject {
+  id: string;
+  name: string;
+  syncKey: string;
+  prototypeVersion: string;
+  prdVersion: string;
+  changelogVersion: string;
+  currentRevisionNumber: number;
+  updatedAt: string;
+}
+
+export interface SyncStatusResponse {
+  user: SyncStatusUser;
+  projects: SyncStatusProject[];
+}
+
+export interface RemoteProjectDetail {
+  id: string;
+  name: string;
+  description: string;
+  visibility: 'private' | 'public';
+  groupId: string | null;
+  groupName: string | null;
+  prototypeFileName: string;
+  prdFileName: string;
+  changelogFileName: string;
+  prototypeVersion: string;
+  prdVersion: string;
+  changelogVersion: string;
+  hasPrd: boolean;
+  hasChangelog: boolean;
+  currentRevisionNumber: number;
+  updatedAt: string;
+}
+
+export interface RemoteDocumentResponse {
+  content: string;
+  version: string;
+  fileName?: string;
+}
+
+export interface UpsertProjectPayload {
+  syncKey: string;
+  name: string;
+  groupId: string | null;
+  visibility?: 'private' | 'public';
+  prototype?: CollectedPrototypeAsset | null;
+  prototypeVersion?: string;
+  requirements?: CollectedDocAsset | null;
+  prdVersion?: string;
+  iteration?: CollectedDocAsset | null;
+  changelogVersion?: string;
+  note?: string;
+}
 
 export class PmSyncClient {
-  constructor(private readonly config: PmSyncConfig) {}
+  private readonly baseUrl: string;
+  private readonly token: string;
+
+  constructor(target: Pick<SyncTargetConfig, 'url' | 'token'>) {
+    this.baseUrl = normalizeBaseUrl(target.url);
+    this.token = target.token.trim();
+  }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
     return {
-      Authorization: `Bearer ${this.config.token}`,
+      Authorization: `Bearer ${this.token}`,
       ...extra,
     };
   }
 
+  private async parseError(res: Response, fallback: string): Promise<string> {
+    const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+    return body.error || body.message || `${fallback} (HTTP ${res.status})`;
+  }
+
+  getProjectPreviewUrl(projectId: string): string {
+    return `${this.baseUrl}/p/${projectId}/`;
+  }
+
+  async getStatus(): Promise<SyncStatusResponse> {
+    const res = await fetch(`${this.baseUrl}/api/sync/status`, {
+      headers: this.headers(),
+    });
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '查询同步状态失败'));
+    }
+    return (await res.json()) as SyncStatusResponse;
+  }
+
   async ensureGroupPath(pathSegments: string[]): Promise<string | null> {
     if (pathSegments.length === 0) return null;
-    const res = await fetch(`${this.config.serverUrl}/api/sync/groups/ensure`, {
+    const res = await fetch(`${this.baseUrl}/api/sync/groups/ensure`, {
       method: 'POST',
       headers: this.headers({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ pathSegments }),
     });
     if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(err.error || `创建分组失败 (${res.status})`);
+      throw new Error(await this.parseError(res, '自动创建/对齐分组失败'));
     }
     const data = (await res.json()) as { groupId: string | null };
     return data.groupId;
   }
 
-  async upsertProject(
-    project: ScannedProject,
-    groupId: string | null,
-    note?: string,
-  ): Promise<{ action: 'created' | 'updated'; revisionNumber: number; projectId: string }> {
+  async upsertProject(payload: UpsertProjectPayload): Promise<{
+    action: 'created' | 'updated';
+    projectId: string;
+    revisionNumber: number;
+    updatedAt: string;
+  }> {
     const form = new FormData();
-    form.append('syncKey', project.syncKey);
-    form.append('name', project.name);
-    form.append('visibility', this.config.visibility);
-    if (groupId) form.append('groupId', groupId);
-    form.append('prototypeVersion', project.prototypeVersion);
-    if (project.prdVersion) form.append('prdVersion', project.prdVersion);
-    if (project.changelogVersion) form.append('changelogVersion', project.changelogVersion);
-    if (note) form.append('note', note);
+    form.append('syncKey', payload.syncKey);
+    form.append('name', payload.name);
+    if (payload.visibility) form.append('visibility', payload.visibility);
+    form.append('groupId', payload.groupId ?? '');
+    if (payload.prototypeVersion !== undefined) {
+      form.append('prototypeVersion', payload.prototypeVersion);
+    }
+    if (payload.prdVersion !== undefined) {
+      form.append('prdVersion', payload.prdVersion);
+    }
+    if (payload.changelogVersion !== undefined) {
+      form.append('changelogVersion', payload.changelogVersion);
+    }
+    if (payload.note) {
+      form.append('note', payload.note);
+    }
 
-    const packed = packagePrototypeForUpload(project.prototypePath, project.prototypeType);
-    form.append(
-      'prototype',
-      new Blob([Uint8Array.from(packed.buffer)], { type: packed.mimeType }),
-      packed.fileName,
-    );
+    if (payload.prototype) {
+      form.append(
+        'prototype',
+        new Blob([Uint8Array.from(payload.prototype.buffer)], { type: payload.prototype.mimeType }),
+        payload.prototype.fileName,
+      );
+    }
 
-    if (project.prdFile && fs.existsSync(project.prdFile)) {
-      const buf = fs.readFileSync(project.prdFile);
+    if (payload.requirements) {
       form.append(
         'prdFile',
-        new Blob([Uint8Array.from(buf)], { type: 'text/markdown' }),
-        path.basename(project.prdFile),
+        new Blob([Uint8Array.from(payload.requirements.buffer)], { type: 'text/markdown' }),
+        payload.requirements.fileName,
       );
     }
 
-    if (project.changelogFile && fs.existsSync(project.changelogFile)) {
-      const buf = fs.readFileSync(project.changelogFile);
+    if (payload.iteration) {
       form.append(
         'changelogFile',
-        new Blob([Uint8Array.from(buf)], { type: 'text/markdown' }),
-        path.basename(project.changelogFile),
+        new Blob([Uint8Array.from(payload.iteration.buffer)], { type: 'text/markdown' }),
+        payload.iteration.fileName,
       );
     }
 
-    const res = await fetch(`${this.config.serverUrl}/api/sync/projects/upsert`, {
+    const res = await fetch(`${this.baseUrl}/api/sync/projects/upsert`, {
       method: 'POST',
       headers: this.headers(),
       body: form,
     });
     if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(err.error || `同步项目 ${project.name} 失败 (${res.status})`);
+      throw new Error(await this.parseError(res, `同步项目 ${payload.name} 失败`));
     }
     const data = (await res.json()) as {
       action: 'created' | 'updated';
-      item: { id: string; currentRevisionNumber: number };
+      item: { id: string; currentRevisionNumber: number; updatedAt: string };
     };
     return {
       action: data.action,
       projectId: data.item.id,
       revisionNumber: data.item.currentRevisionNumber,
+      updatedAt: data.item.updatedAt,
     };
   }
 
-  async getStatus(): Promise<{
-    user: { username: string; displayName: string; usedBytes: number; quotaBytes: number };
-    projects: Array<{
-      id: string;
-      name: string;
-      syncKey: string;
-      prototypeVersion: string;
-      currentRevisionNumber: number;
-      updatedAt: string;
-    }>;
-  }> {
-    const res = await fetch(`${this.config.serverUrl}/api/sync/status`, {
+  async patchProjectMeta(
+    projectId: string,
+    patch: {
+      name?: string;
+      groupId?: string | null;
+      prototypeVersion?: string;
+      prdVersion?: string;
+      changelogVersion?: string;
+    },
+  ): Promise<{ id: string; updatedAt: string }> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${projectId}`, {
+      method: 'PATCH',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '更新项目元信息失败'));
+    }
+    const data = (await res.json()) as { item: { id: string; updatedAt: string } };
+    return data.item;
+  }
+
+  async getProjectDetail(projectId: string): Promise<RemoteProjectDetail> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${projectId}`, {
       headers: this.headers(),
     });
     if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(err.error || `查询同步状态失败 (${res.status})`);
+      throw new Error(await this.parseError(res, '获取项目详情失败'));
     }
-    return (await res.json()) as ReturnType<PmSyncClient['getStatus']> extends Promise<infer T>
-      ? T
-      : never;
+    const data = (await res.json()) as { item: RemoteProjectDetail };
+    return data.item;
+  }
+
+  async getDocument(projectId: string, kind: 'prd' | 'changelog'): Promise<RemoteDocumentResponse> {
+    const res = await fetch(`${this.baseUrl}/api/projects/${projectId}/documents/${kind}`, {
+      headers: this.headers(),
+    });
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, `获取${kind === 'prd' ? '需求说明书' : '迭代记录'}失败`));
+    }
+    return (await res.json()) as RemoteDocumentResponse;
+  }
+
+  async downloadLatestPrototype(
+    projectId: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
+    // Prefer latest revision pure prototype download so PRD/Changelog aren't mixed into prototype dir
+    const revRes = await fetch(`${this.baseUrl}/api/projects/${projectId}/revisions`, {
+      headers: this.headers(),
+    });
+    let downloadUrl = `${this.baseUrl}/api/projects/${projectId}/download`;
+    if (revRes.ok) {
+      const revData = (await revRes.json()) as { items?: Array<{ id: string }> };
+      const latestId = revData.items?.[0]?.id;
+      if (latestId) {
+        downloadUrl = `${this.baseUrl}/api/projects/${projectId}/revisions/${latestId}/download?type=prototype`;
+      }
+    }
+
+    const res = await fetch(downloadUrl, { headers: this.headers() });
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '下载原型文件失败'));
+    }
+    const contentType = res.headers.get('content-type') || 'application/octet-stream';
+    const arrayBuf = await res.arrayBuffer();
+    return { buffer: Buffer.from(arrayBuf), contentType };
   }
 }

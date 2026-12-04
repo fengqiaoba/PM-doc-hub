@@ -330,12 +330,13 @@ export function ProfilePage() {
 
         <div className="rounded-[12px] bg-[#1c1917] text-[#fafaf9] p-4 text-[12px] font-mono space-y-1.5">
           <div className="text-[#9a948a] font-sans text-[11.5px] mb-1">
-            pm-sync 本地自动同步快速命令：
+            pm-sync 多目标增量同步快速命令：
           </div>
           <div className="text-[#5eead4]">
-            npx pm-sync init --server {serverOrigin} --token pmh_你的令牌 --dir ./你的原型根目录
+            pm-sync target set default --url {serverOrigin} --token pmh_你的令牌
           </div>
-          <div>npx pm-sync scan &amp;&amp; npx pm-sync sync &amp;&amp; npx pm-sync status</div>
+          <div>pm-sync workspace set ./你的原型根目录 &amp;&amp; pm-sync push --all</div>
+          <div className="text-[#a8a29e]">pm-sync status --all &nbsp;# 查看差异状态 · pm-sync watch --all 实时监听同步</div>
         </div>
       </div>
     </div>

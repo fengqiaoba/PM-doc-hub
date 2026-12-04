@@ -196,15 +196,21 @@ npm run backup
 
 备份通过 SQLite 原生 `VACUUM INTO` 在线执行，不中断正常读写，默认保存至 `<DATA_DIR>/backups/pm-doc-hub-YYYYMMDD-HHMMSS.db` 并滚动保留最近 7 份。
 
-### 4. 使用 `pm-sync` 本地目录自动同步
+### 4. 使用 `pm-sync` 多目标增量同步
 
-在平台「个人中心」创建同步令牌（`pmh_...`）后，即可将本地产品文档目录一键增量同步至平台：
+在平台「个人中心」创建同步令牌（`pmh_...`）后，可将本地原型工作区一键增量同步至多个目标（如同时同步本机与云端，基于 SHA-256 指纹跳过无变更项目）：
 
 ```bash
-npx pm-sync init --server http://localhost:3080 --token pmh_你的令牌 --dir ./你的原型根目录
-npx pm-sync scan
-npx pm-sync sync
-npx pm-sync status
+# 1. 配置工作区与同步目标（可同时添加 local 与 cloud）
+pm-sync workspace set ./你的原型根目录
+pm-sync target set local --url http://localhost:3080 --token pmh_本地令牌
+pm-sync target set cloud --url https://your-domain.com/manage --token pmh_云端令牌
+
+# 2. 为新原型目录初始化清单，或批量增量同步全部项目
+pm-sync init ./某个原型目录
+pm-sync push --all
+pm-sync status --all
+pm-sync watch --all
 ```
 
 ## 质量检查
