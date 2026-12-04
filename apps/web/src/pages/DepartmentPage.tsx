@@ -96,9 +96,14 @@ export function DepartmentPage() {
   const handleToggleVisibility = async (project: ProjectItem) => {
     const nextVis = project.visibility === 'public' ? 'private' : 'public';
     try {
-      await apiPatch(`/api/projects/${project.id}`, { visibility: nextVis });
+      const res = await apiPatch<{ item: ProjectItem }>(`/api/projects/${project.id}`, {
+        visibility: nextVis,
+      });
+      setData((prev) => ({
+        ...prev,
+        items: prev.items.map((i) => (i.id === project.id ? { ...i, ...res.item } : i)),
+      }));
       toast.success(nextVis === 'public' ? '已公开到广场' : '已设为私有');
-      void loadData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '操作失败');
     }

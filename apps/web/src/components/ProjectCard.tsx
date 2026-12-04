@@ -314,6 +314,7 @@ export function ProjectCard({
           {canManage && onToggleVisibility && (
             <button
               type="button"
+              data-cooldown-key={`vis:${project.id}`}
               title={project.visibility === 'public' ? '当前已公开（点击切换为私有）' : '当前私有（点击公开到广场）'}
               onClick={() => onToggleVisibility(project)}
               className={`w-7 h-7 rounded-[7px] flex items-center justify-center transition-colors cursor-pointer ${

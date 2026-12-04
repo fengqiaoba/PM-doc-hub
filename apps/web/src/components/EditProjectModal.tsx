@@ -33,8 +33,12 @@ export function EditProjectModal({
 
   if (!project) return null;
 
+  const hasChanges =
+    name.trim() !== project.name.trim() || (groupId || '') !== (project.groupId || '');
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!hasChanges) return;
     const trimmed = name.trim();
     if (!trimmed) {
       toast.error('请输入原型名称');
@@ -63,19 +67,24 @@ export function EditProjectModal({
       title="编辑原型"
       size="sm"
       footer={
-        <>
-          <button type="button" onClick={onClose} className="btn-paper">
-            取消
-          </button>
-          <button
-            type="submit"
-            form="edit-project-form"
-            disabled={submitting || !name.trim()}
-            className="btn-primary"
-          >
-            {submitting ? '保存中...' : '保存'}
-          </button>
-        </>
+        <div className="w-full flex items-center justify-between gap-3">
+          <span className="text-[12px] text-[#9a948a]">
+            {hasChanges ? '' : '暂无数据变更'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className="btn-paper">
+              取消
+            </button>
+            <button
+              type="submit"
+              form="edit-project-form"
+              disabled={submitting || !name.trim() || !hasChanges}
+              className="btn-primary"
+            >
+              {submitting ? '保存中...' : '保存'}
+            </button>
+          </div>
+        </div>
       }
     >
       <form id="edit-project-form" onSubmit={handleSubmit} className="space-y-4">

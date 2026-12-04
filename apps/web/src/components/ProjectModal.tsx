@@ -219,15 +219,34 @@ export function ProjectModal({
   const prdVersionRequired = Boolean(prdFile);
   const changelogVersionRequired = Boolean(changelogFile);
 
+  const hasUpdateChanges = (() => {
+    if (!isUpdate || !project) return true;
+    if (hasProtoSelected || Boolean(prdFile) || Boolean(changelogFile)) return true;
+    if (removePrd && project.hasPrd) return true;
+    if (removeChangelog && project.hasChangelog) return true;
+    if (name.trim() !== (project.name || '').trim()) return true;
+    if (description.trim() !== (project.description || '').trim()) return true;
+    if (visibility !== project.visibility) return true;
+    if ((groupId || '') !== (project.groupId || '')) return true;
+    if ((categoryId || '') !== (project.categoryId || '')) return true;
+    if (prototypeVersion.trim() !== (project.prototypeVersion || '').trim()) return true;
+    if (!removePrd && prdVersion.trim() !== (project.prdVersion || '').trim()) return true;
+    if (!removeChangelog && changelogVersion.trim() !== (project.changelogVersion || '').trim()) {
+      return true;
+    }
+    return false;
+  })();
+
   const canSubmit =
     !submitting &&
-    (mode === 'update' || hasProtoSelected) &&
+    (mode === 'update' ? hasUpdateChanges : hasProtoSelected) &&
     (!protoVersionRequired || prototypeVersion.trim().length > 0) &&
     (!prdVersionRequired || prdVersion.trim().length > 0) &&
     (!changelogVersionRequired || changelogVersion.trim().length > 0);
 
   const readinessText = (() => {
     if (mode === 'create' && !hasProtoSelected) return '拖入原型后即可上传';
+    if (isUpdate && !hasUpdateChanges) return '暂无数据变更';
     if (protoVersionRequired && !prototypeVersion.trim()) return '请填写原型版本号（如 V1.0）';
     if (prdVersionRequired && !prdVersion.trim()) return '已选择需求说明书，请填写对应版本号';
     if (changelogVersionRequired && !changelogVersion.trim()) return '已选择迭代记录，请填写对应版本号';
@@ -236,6 +255,9 @@ export function ProjectModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUpdate && !hasUpdateChanges) {
+      return;
+    }
     const finalName = name.trim() || derivedProtoName;
     if (!finalName) {
       toast.error('请输入原型名称或先选择原型文件');

@@ -5,14 +5,16 @@ let installed = false;
 /**
  * Global leading-edge click & submit cooldown guard (2s per button / form).
  * - First click executes immediately with zero latency.
- * - Clicking the same button or submitting the same form again within 2000ms is blocked.
- * - Elements with `data-no-cooldown` (e.g. modal close buttons) are exempted.
+ * - Clicking the same button (or any remounted button sharing `data-cooldown-key`)
+ *   or submitting the same form again within 2000ms is blocked.
+ * - Elements with `data-no-cooldown` (e.g. modal/toast close buttons) are exempted.
  */
 export function installGlobalButtonCooldown(cooldownMs = BUTTON_COOLDOWN_MS): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;
 
-  const lastClickAt = new WeakMap<HTMLElement, number>();
+  const lastClickByEl = new WeakMap<HTMLElement, number>();
+  const lastClickByKey = new Map<string, number>();
   const clearTimers = new WeakMap<HTMLElement, number>();
   const lastSubmitAt = new WeakMap<HTMLFormElement, number>();
 
@@ -29,7 +31,11 @@ export function installGlobalButtonCooldown(cooldownMs = BUTTON_COOLDOWN_MS): vo
       if (control instanceof HTMLButtonElement && control.disabled) return;
 
       const now = Date.now();
-      const prev = lastClickAt.get(control) ?? 0;
+      const cooldownKey = control.dataset.cooldownKey || '';
+      const prevEl = lastClickByEl.get(control) ?? 0;
+      const prevKey = cooldownKey ? (lastClickByKey.get(cooldownKey) ?? 0) : 0;
+      const prev = Math.max(prevEl, prevKey);
+
       if (now - prev < cooldownMs) {
         event.preventDefault();
         event.stopPropagation();
@@ -37,9 +43,18 @@ export function installGlobalButtonCooldown(cooldownMs = BUTTON_COOLDOWN_MS): vo
         return;
       }
 
-      lastClickAt.set(control, now);
-      control.dataset.cooldown = 'true';
+      lastClickByEl.set(control, now);
+      if (cooldownKey) {
+        lastClickByKey.set(cooldownKey, now);
+        // Prune stale keys occasionally to keep memory bounded
+        if (lastClickByKey.size > 200) {
+          for (const [k, ts] of lastClickByKey) {
+            if (now - ts >= cooldownMs) lastClickByKey.delete(k);
+          }
+        }
+      }
 
+      control.dataset.cooldown = 'true';
       const prevTimer = clearTimers.get(control);
       if (prevTimer !== undefined) {
         window.clearTimeout(prevTimer);

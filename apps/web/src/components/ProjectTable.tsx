@@ -223,6 +223,7 @@ export function ProjectTable({
                         </button>
                         <button
                           type="button"
+                          data-cooldown-key={`vis:${project.id}`}
                           onClick={() => onToggleVisibility(project)}
                           title={project.visibility === 'public' ? '切换为私有' : '公开到广场'}
                           className={`w-7 h-7 rounded-[7px] inline-flex items-center justify-center cursor-pointer ${

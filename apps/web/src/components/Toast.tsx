@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 type ToastKind = 'success' | 'error' | 'info';
@@ -34,14 +34,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const toast = {
-    success: (text: string) => push('success', text),
-    error: (text: string) => push('error', text),
-    info: (text: string) => push('info', text),
-  };
+  const contextValue = useMemo<ToastContextValue>(
+    () => ({
+      toast: {
+        success: (text: string) => push('success', text),
+        error: (text: string) => push('error', text),
+        info: (text: string) => push('info', text),
+      },
+    }),
+    [push],
+  );
 
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] flex flex-col items-center gap-2 pointer-events-none">
         {items.map((item) => (
@@ -59,6 +64,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <span className="leading-snug">{item.text}</span>
             <button
               type="button"
+              data-no-cooldown
               onClick={() => dismiss(item.id)}
               className="opacity-65 hover:opacity-100 ml-1 cursor-pointer"
               aria-label="关闭提示"
