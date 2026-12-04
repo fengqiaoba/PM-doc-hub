@@ -118,57 +118,55 @@ export function DocumentReaderPage() {
   return (
     <div
       ref={scrollRef}
-      className="h-full min-h-0 overflow-y-auto px-4 sm:pr-[152px] min-[1820px]:pr-4 pb-10"
+      className="h-full min-h-0 overflow-y-auto px-3 pr-[56px] sm:pr-[152px] xl:pr-3 pb-10"
     >
-      <div
-        className={
-          hasToc
-            ? 'w-full max-w-[1260px] mx-auto grid grid-cols-1 lg:grid-cols-[204px_minmax(0,1040px)] gap-4 items-start'
-            : 'w-full max-w-[1040px] mx-auto'
-        }
-      >
-        {hasToc && (
-          <aside
-            className="hidden lg:flex flex-col sticky top-0 w-[204px] max-h-[calc(100dvh-76px)] rounded-[14px] border border-[#e5e2da] bg-[#fcfbf9] p-[12px_10px] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)] overflow-hidden"
-            aria-label={isChangelog ? '迭代记录目录' : '文档目录'}
-          >
-            <div className="px-2 pb-2 mb-1 border-b border-[#ece9e1] text-[12px] font-semibold text-[#9a948a]">
-              {isChangelog ? '变更目录' : '目录'}
-            </div>
-            <nav className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5">
-              {headings.map((h) => {
-                const active = activeHeadingId === h.id;
-                const parsed = isChangelog ? splitDateHeading(h.text) : { label: h.text };
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    title={h.text}
-                    onClick={() => scrollToHeading(h.id)}
-                    className={`w-full text-left flex flex-col gap-0.5 py-1.5 rounded-[8px] leading-[1.4] transition-colors cursor-pointer ${
-                      h.level >= 3 ? 'pl-[18px] pr-2 text-[12px]' : 'px-2 text-[12.5px]'
-                    } ${
-                      active
-                        ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
-                        : h.level >= 3
-                          ? 'text-[#9a948a] hover:bg-[#efede8] hover:text-[#1c1917]'
-                          : 'text-[#57534e] hover:bg-[#efede8] hover:text-[#1c1917]'
-                    }`}
-                  >
-                    {parsed.date && (
-                      <span className="text-[11px] leading-tight font-medium text-[#9a948a] tabular-nums">
-                        {parsed.date}
-                      </span>
-                    )}
-                    <span className="truncate">{parsed.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
-        )}
+      <div className="w-full grid grid-cols-1 xl:grid-cols-[196px_minmax(0,980px)_minmax(144px,196px)] xl:justify-center xl:gap-4 items-start">
+        {/* Col 1: Sticky TOC card near left nav (empty spacer when no headings) */}
+        <div className="hidden xl:block sticky top-0">
+          {hasToc && (
+            <aside
+              className="flex flex-col w-[196px] max-h-[calc(100dvh-76px)] rounded-[14px] border border-[#e5e2da] bg-[#fcfbf9] p-[12px_10px] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)] overflow-hidden"
+              aria-label={isChangelog ? '迭代记录目录' : '文档目录'}
+            >
+              <div className="px-2 pb-2 mb-1 border-b border-[#ece9e1] text-[12px] font-semibold text-[#9a948a]">
+                {isChangelog ? '变更目录' : '目录'}
+              </div>
+              <nav className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-0.5">
+                {headings.map((h) => {
+                  const active = activeHeadingId === h.id;
+                  const parsed = isChangelog ? splitDateHeading(h.text) : { label: h.text };
+                  return (
+                    <button
+                      key={h.id}
+                      type="button"
+                      title={h.text}
+                      onClick={() => scrollToHeading(h.id)}
+                      className={`w-full text-left flex flex-col gap-0.5 py-1.5 rounded-[8px] leading-[1.4] transition-colors cursor-pointer ${
+                        h.level >= 3 ? 'pl-[18px] pr-2 text-[12px]' : 'px-2 text-[12.5px]'
+                      } ${
+                        active
+                          ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-semibold'
+                          : h.level >= 3
+                            ? 'text-[#9a948a] hover:bg-[#efede8] hover:text-[#1c1917]'
+                            : 'text-[#57534e] hover:bg-[#efede8] hover:text-[#1c1917]'
+                      }`}
+                    >
+                      {parsed.date && (
+                        <span className="text-[11px] leading-tight font-medium text-[#9a948a] tabular-nums">
+                          {parsed.date}
+                        </span>
+                      )}
+                      <span className="truncate">{parsed.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </aside>
+          )}
+        </div>
 
-        <article className="w-full max-w-[1040px] min-w-0 rounded-[16px] border border-[#e5e2da] bg-white p-[clamp(18px,4vw,32px)] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)]">
+        {/* Col 2: Main White Reading Card (identical width & X-position to ProjectDocumentsIndexPage) */}
+        <article className="w-full max-w-[980px] mx-auto xl:max-w-none min-w-0 rounded-[16px] border border-[#e5e2da] bg-white p-[clamp(18px,4vw,32px)] shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)]">
           {loading ? (
             <div className="py-20 text-center text-[13.5px] text-[#9a948a]">正在加载文档内容...</div>
           ) : doc ? (
@@ -177,6 +175,9 @@ export function DocumentReaderPage() {
             <div className="py-20 text-center text-[13.5px] text-[#9a948a]">未找到文档内容</div>
           )}
         </article>
+
+        {/* Col 3: Right balance track */}
+        <div className="hidden xl:block" aria-hidden="true" />
       </div>
     </div>
   );

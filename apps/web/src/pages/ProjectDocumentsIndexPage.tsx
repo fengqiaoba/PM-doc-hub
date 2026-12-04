@@ -55,34 +55,38 @@ export function ProjectDocumentsIndexPage() {
   ];
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto px-4 sm:pr-[152px] min-[1820px]:pr-4 pb-10">
-      <div className="w-full max-w-[1040px] mx-auto rounded-[16px] border border-[#e5e2da] bg-white px-6 sm:px-8 py-2 shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)]">
-        {loading ? (
-          <div className="py-12 text-center text-[13.5px] text-[#9a948a]">正在加载原型文档...</div>
-        ) : !project ? (
-          <div className="py-12 text-center text-[13.5px] text-[#9a948a]">未找到对应项目</div>
-        ) : (
-          <div className="divide-y divide-[#ece9e1]" aria-label="原型文档">
-            {rows.map((row) => (
-              <div
-                key={row.kind}
-                className="flex flex-wrap items-center justify-between gap-3 py-4 text-[14px]"
-              >
-                <b className="font-semibold text-[#1c1917]">{row.label}</b>
-                {row.available ? (
-                  <Link
-                    to={`/projects/${project.id}/documents/${row.kind}?from=${fromParam}`}
-                    className="text-[#134e4a] underline underline-offset-2 hover:text-[#0f766e]"
-                  >
-                    {row.displayName}
-                  </Link>
-                ) : (
-                  <span className="text-[#9a948a]">暂未上传</span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+    <div className="h-full min-h-0 overflow-y-auto px-3 pr-[56px] sm:pr-[152px] xl:pr-3 pb-10">
+      <div className="w-full grid grid-cols-1 xl:grid-cols-[196px_minmax(0,980px)_minmax(144px,196px)] xl:justify-center xl:gap-4 items-start">
+        <div className="hidden xl:block" aria-hidden="true" />
+        <div className="w-full max-w-[980px] mx-auto xl:max-w-none rounded-[16px] border border-[#e5e2da] bg-white px-6 sm:px-8 py-2 shadow-[0_2px_10px_-6px_rgba(28,25,23,0.06)]">
+          {loading ? (
+            <div className="py-12 text-center text-[13.5px] text-[#9a948a]">正在加载原型文档...</div>
+          ) : !project ? (
+            <div className="py-12 text-center text-[13.5px] text-[#9a948a]">未找到对应项目</div>
+          ) : (
+            <div className="divide-y divide-[#ece9e1]" aria-label="原型文档">
+              {rows.map((row) => (
+                <div
+                  key={row.kind}
+                  className="flex flex-wrap items-center justify-between gap-3 py-4 text-[14px]"
+                >
+                  <b className="font-semibold text-[#1c1917]">{row.label}</b>
+                  {row.available ? (
+                    <Link
+                      to={`/projects/${project.id}/documents/${row.kind}?from=${fromParam}`}
+                      className="text-[#134e4a] underline underline-offset-2 hover:text-[#0f766e]"
+                    >
+                      {row.displayName}
+                    </Link>
+                  ) : (
+                    <span className="text-[#9a948a]">暂未上传</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="hidden xl:block" aria-hidden="true" />
       </div>
     </div>
   );

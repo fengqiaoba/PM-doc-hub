@@ -261,16 +261,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Row 1 Col 2: Exact Same X & Width as <main> below */}
           <div className="relative h-full min-w-0 flex items-center">
             {docHeader ? (
-              <div className="w-full h-full flex items-center px-4 pr-[56px] sm:pr-[152px] min-[1820px]:pr-4 min-w-0">
-                <div
-                  className={
-                    docHeader.hasToc
-                      ? 'w-full max-w-[1260px] mx-auto grid grid-cols-1 lg:grid-cols-[204px_minmax(0,1040px)] gap-4 items-center'
-                      : 'w-full max-w-[1040px] mx-auto'
-                  }
-                >
-                  {docHeader.hasToc && <div className="hidden lg:block" aria-hidden="true" />}
-                  <div className="w-full min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
+              <div className="w-full h-full flex items-center px-3 pr-[56px] sm:pr-[152px] xl:pr-3 min-w-0">
+                <div className="w-full grid grid-cols-1 xl:grid-cols-[196px_minmax(0,980px)_minmax(144px,196px)] xl:justify-center xl:gap-4 items-center">
+                  <div className="hidden xl:block" aria-hidden="true" />
+                  <div className="w-full max-w-[980px] mx-auto xl:max-w-none min-w-0 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
                     <div className="flex items-center justify-start min-w-0">
                       <Link
                         to={docHeader.backHref}
@@ -295,6 +289,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {docHeader.rightSlot}
                     </div>
                   </div>
+                  <div className="hidden xl:block" aria-hidden="true" />
                 </div>
               </div>
             ) : (
