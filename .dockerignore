@@ -1,0 +1,10 @@
+node_modules
+dist
+data
+.runtime
+.git
+.env
+.env.local
+.DS_Store
+*.log
+.pm-sync.json

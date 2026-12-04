@@ -1,0 +1,16 @@
+[Unit]
+Description=PM 文档托管中心 (pm-document-hosting-center)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/pm-doc-hub
+EnvironmentFile=/opt/pm-doc-hub/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/pm-doc-hub/apps/server/dist/index.js
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

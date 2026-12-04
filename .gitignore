@@ -1,0 +1,17 @@
+node_modules/
+dist/
+data/
+.runtime/
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+*.log
+*.tsbuildinfo
+*.db
+*.db-wal
+*.db-shm
+coverage/
+.pm-sync.json
+/SPEC.md

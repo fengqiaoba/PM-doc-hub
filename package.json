@@ -1,0 +1,39 @@
+{
+  "name": "pm-document-hosting-center",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PM 文档托管中心 — 轻量级产品原型、PRD 与迭代记录一体化托管平台",
+  "license": "AGPL-3.0-only",
+  "author": "fengqiaoba",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,green \"npm -w @pm-doc-hub/server run dev\" \"npm -w @pm-doc-hub/web run dev\"",
+    "dev:server": "npm -w @pm-doc-hub/server run dev",
+    "dev:web": "npm -w @pm-doc-hub/web run dev",
+    "build": "npm -w @pm-doc-hub/shared run build && npm -w @pm-doc-hub/server run build && npm -w @pm-doc-hub/web run build && npm -w @pm-doc-hub/cli run build",
+    "start": "node apps/server/dist/index.js",
+    "typecheck": "npm -w @pm-doc-hub/shared run typecheck && npm -w @pm-doc-hub/server run typecheck && npm -w @pm-doc-hub/web run typecheck && npm -w @pm-doc-hub/cli run typecheck",
+    "lint": "eslint \"packages/*/src/**/*.{ts,tsx}\" \"apps/*/src/**/*.{ts,tsx}\"",
+    "test": "vitest run",
+    "backup": "node scripts/backup-sqlite.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.23.0",
+    "@types/node": "^22.13.14",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.23.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.28.0",
+    "vitest": "^3.1.1"
+  }
+}

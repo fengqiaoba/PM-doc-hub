@@ -1,0 +1,51 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pm-doc-hub
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3080}:3080"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3080
+      BASE_PATH: ${BASE_PATH:-}
+      DATA_DIR: /data
+      JWT_SECRET: ${JWT_SECRET:-please-change-jwt-secret-in-production-32chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-please-change-aes-key-in-production-32chars}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      INIT_ADMIN_USERNAME: ${INIT_ADMIN_USERNAME:-admin}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:-Admin@123456}
+      INIT_ADMIN_DISPLAY_NAME: ${INIT_ADMIN_DISPLAY_NAME:-系统管理员}
+      DEFAULT_USER_QUOTA_MB: ${DEFAULT_USER_QUOTA_MB:-500}
+      DISK_BUDGET_GB: ${DISK_BUDGET_GB:-50}
+      DISK_RESERVE_GB: ${DISK_RESERVE_GB:-5}
+      BACKUP_ENABLED: ${BACKUP_ENABLED:-true}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_COUNT: ${BACKUP_RETENTION_COUNT:-7}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: pm-doc-hub-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CADDY_DOMAIN: ${CADDY_DOMAIN:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
