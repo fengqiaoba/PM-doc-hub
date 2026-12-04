@@ -4,6 +4,7 @@ import { KeyRound, ShieldAlert } from 'lucide-react';
 import type { UserSummary } from '@pm-doc-hub/shared';
 import { apiPost } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { syncRememberedPassword } from '../lib/remembered-credentials';
 import { AuthShell } from '../components/AuthShell';
 import { useToast } from '../components/Toast';
 
@@ -29,6 +30,7 @@ export function ChangePasswordPage() {
         currentPassword,
         newPassword,
       });
+      syncRememberedPassword(res.user.username, newPassword);
       setUser(res.user);
       toast.success('密码修改成功，正在进入工作台');
       navigate('/projects', { replace: true });

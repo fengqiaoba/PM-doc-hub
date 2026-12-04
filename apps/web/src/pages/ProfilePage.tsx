@@ -9,6 +9,7 @@ import {
 } from '@pm-doc-hub/shared';
 import { apiDelete, apiGet, apiPatch, apiPost, withBasePath } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { syncRememberedPassword } from '../lib/remembered-credentials';
 import { useToast } from '../components/Toast';
 
 export function ProfilePage() {
@@ -71,6 +72,7 @@ export function ProfilePage() {
     setSavingPwd(true);
     try {
       await apiPost('/api/auth/change-password', { currentPassword, newPassword });
+      syncRememberedPassword(user.username, newPassword);
       setCurrentPassword('');
       setNewPassword('');
       toast.success('密码修改成功');

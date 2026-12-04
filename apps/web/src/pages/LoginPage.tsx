@@ -4,20 +4,24 @@ import { Eye, EyeOff, LogIn, RefreshCw } from 'lucide-react';
 import type { UserSummary } from '@pm-doc-hub/shared';
 import { apiGet, apiPost } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import {
+  clearRememberedCredentials,
+  loadRememberedCredentials,
+  saveRememberedCredentials,
+} from '../lib/remembered-credentials';
 import { AuthShell } from '../components/AuthShell';
 import { useToast } from '../components/Toast';
-
-const REMEMBER_KEY = 'pmh_remember_username';
 
 export function LoginPage() {
   const navigate = useNavigate();
   const { setUser } = useAuth();
   const toast = useToast();
 
-  const [username, setUsername] = useState(() => localStorage.getItem(REMEMBER_KEY) || '');
-  const [password, setPassword] = useState('');
+  const [initialCredentials] = useState(() => loadRememberedCredentials());
+  const [username, setUsername] = useState(initialCredentials.username);
+  const [password, setPassword] = useState(initialCredentials.password);
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(() => Boolean(localStorage.getItem(REMEMBER_KEY)));
+  const [remember, setRemember] = useState(initialCredentials.remembered);
   const [captchaCode, setCaptchaCode] = useState('');
   const [captchaSvg, setCaptchaSvg] = useState('');
   const [captchaToken, setCaptchaToken] = useState('');
@@ -39,21 +43,29 @@ export function LoginPage() {
     void loadCaptcha();
   }, [loadCaptcha]);
 
+  const handleRememberChange = (checked: boolean) => {
+    setRemember(checked);
+    if (!checked) {
+      clearRememberedCredentials();
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
+      const trimmedUsername = username.trim();
       const res = await apiPost<{ user: UserSummary }>('/api/auth/login', {
-        username: username.trim(),
+        username: trimmedUsername,
         password,
         captchaCode: captchaCode.trim(),
         captchaToken,
       });
       if (remember) {
-        localStorage.setItem(REMEMBER_KEY, username.trim());
+        saveRememberedCredentials(trimmedUsername, password);
       } else {
-        localStorage.removeItem(REMEMBER_KEY);
+        clearRememberedCredentials();
       }
       setUser(res.user);
       toast.success(`欢迎回来，${res.user.displayName}`);
@@ -73,20 +85,22 @@ export function LoginPage() {
   return (
     <AuthShell>
       <div className="space-y-5">
-        <div>
-          <h2 className="text-[22px] font-bold text-[#1c1917] tracking-[-0.02em]">登录</h2>
-          <p className="text-[13px] text-[#9a948a] mt-1">请输入你的账号与密码进入原型工作区</p>
+        <div className="text-center">
+          <h1 className="text-[20px] font-bold text-[#1c1917] tracking-[-0.02em]">账号登录</h1>
+          <p className="text-[12.5px] text-[#9a948a] mt-1">请输入账号和密码进入工作台</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#1c1917]">
+            <label htmlFor="login-username" className="block text-[13px] font-medium text-[#1c1917]">
               <span className="text-[#c4320a] mr-1">*</span>账号
             </label>
             <input
+              id="login-username"
+              name="username"
               type="text"
               required
-              autoFocus
+              autoFocus={!initialCredentials.username}
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -96,13 +110,16 @@ export function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#1c1917]">
+            <label htmlFor="login-password" className="block text-[13px] font-medium text-[#1c1917]">
               <span className="text-[#c4320a] mr-1">*</span>密码
             </label>
             <div className="relative">
               <input
+                id="login-password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
                 required
+                autoFocus={Boolean(initialCredentials.username && !initialCredentials.password)}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -121,13 +138,17 @@ export function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-[13px] font-medium text-[#1c1917]">
+            <label htmlFor="login-captcha" className="block text-[13px] font-medium text-[#1c1917]">
               <span className="text-[#c4320a] mr-1">*</span>验证码
             </label>
             <div className="flex items-center gap-2.5">
               <input
+                id="login-captcha"
+                name="captcha"
                 type="text"
                 required
+                autoFocus={Boolean(initialCredentials.username && initialCredentials.password)}
+                autoComplete="off"
                 maxLength={8}
                 value={captchaCode}
                 onChange={(e) => setCaptchaCode(e.target.value)}
@@ -155,14 +176,14 @@ export function LoginPage() {
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-[13px] text-[#57534e] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-[13px] text-[#57534e] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
+              onChange={(e) => handleRememberChange(e.target.checked)}
               className="accent-[#0f766e] rounded"
             />
-            <span>在此设备上记住账号</span>
+            <span>在此设备上记住账号和密码</span>
           </label>
 
           {error && (
@@ -181,7 +202,7 @@ export function LoginPage() {
           </button>
         </form>
 
-        <div className="pt-2 border-t border-[#ece9e1] text-center text-[13px] text-[#57534e]">
+        <div className="pt-3 border-t border-[#ece9e1] text-center text-[13px] text-[#57534e]">
           还没有账号？
           <Link to="/register" className="text-[#0f766e] font-medium hover:underline ml-1">
             使用邀请码注册
