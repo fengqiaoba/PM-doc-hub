@@ -1,11 +1,34 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { BookOpen, Check, ChevronDown, Copy, FileCode2 } from 'lucide-react';
 import type { DocumentKind, ProjectDocumentResponse } from '@pm-doc-hub/shared';
 import { apiGet } from '../lib/api';
+import { copyTextToClipboard } from '../lib/clipboard';
+import { extractMarkdownHeadings } from '../lib/markdown-utils';
 import { useTopnavHeader } from '../lib/topnav-context';
-import { MarkdownViewer, type TocHeading } from '../components/MarkdownViewer';
+import { MarkdownViewer } from '../components/MarkdownViewer';
+import { MarkdownSourceViewer } from '../components/MarkdownSourceViewer';
 import { OverflowTooltipRegion } from '../components/OverflowTooltip';
 import { useToast } from '../components/Toast';
+
+type DocumentViewMode = 'preview' | 'source';
+
+const VIEW_MODE_OPTIONS: Array<{
+  mode: DocumentViewMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    mode: 'preview',
+    label: 'Markdown 预览',
+    description: '排版渲染视图 · 只读',
+  },
+  {
+    mode: 'source',
+    label: 'Markdown 源码',
+    description: '纯文本源码 · 只读',
+  },
+];
 
 function splitDateHeading(text: string): { date?: string; label: string } {
   const match = text.match(/^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2})\s*[-–—:：|·]?\s*(.*)$/);
@@ -16,6 +39,180 @@ function splitDateHeading(text: string): { date?: string; label: string } {
     };
   }
   return { label: text };
+}
+
+interface DocumentViewActionsProps {
+  content: string;
+  disabled: boolean;
+  viewMode: DocumentViewMode;
+  onViewModeChange: (mode: DocumentViewMode) => void;
+}
+
+function DocumentViewActions({
+  content,
+  disabled,
+  viewMode,
+  onViewModeChange,
+}: DocumentViewActionsProps) {
+  const toast = useToast();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const activeOption =
+    VIEW_MODE_OPTIONS.find((opt) => opt.mode === viewMode) || VIEW_MODE_OPTIONS[0]!;
+
+  useEffect(() => {
+    setCopied(false);
+    setMenuOpen(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+  }, [content]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const handleCopy = async () => {
+    if (disabled || !content) return;
+    const ok = await copyTextToClipboard(content);
+    if (!ok) {
+      toast.error('复制失败，请手动选中文本复制');
+      return;
+    }
+    setCopied(true);
+    toast.success('已复制 Markdown 内容');
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 2000);
+  };
+
+  return (
+    <div className="flex items-center gap-2 shrink-0" data-no-cooldown>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => void handleCopy()}
+        title="复制完整 Markdown 内容"
+        className={`inline-flex items-center gap-1.5 h-[32px] px-3 rounded-full border text-[13px] font-medium shadow-[0_1px_3px_rgba(28,25,23,0.05)] transition-colors shrink-0 ${
+          disabled
+            ? 'border-[#e5e2da] bg-[#faf9f6] text-[#9a948a] opacity-55 cursor-not-allowed'
+            : copied
+              ? 'border-[#0f766e]/35 bg-[rgba(15,118,110,0.09)] text-[#0f766e] cursor-pointer'
+              : 'border-[#e5e2da] bg-white text-[#1c1917] hover:text-[#0f766e] hover:border-[#0f766e]/35 hover:bg-[rgba(15,118,110,0.09)] cursor-pointer'
+        }`}
+      >
+        {copied ? (
+          <Check className="w-3.5 h-3.5 text-[#0f766e]" />
+        ) : (
+          <Copy className="w-3.5 h-3.5" />
+        )}
+        <span>{copied ? '已复制' : '复制'}</span>
+      </button>
+
+      <div className="relative" ref={menuRef}>
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+          className={`inline-flex items-center gap-1.5 h-[32px] px-3 rounded-full border text-[13px] font-medium shadow-[0_1px_3px_rgba(28,25,23,0.05)] transition-colors shrink-0 cursor-pointer ${
+            menuOpen
+              ? 'border-[#0f766e]/35 bg-[rgba(15,118,110,0.09)] text-[#0f766e]'
+              : 'border-[#e5e2da] bg-white text-[#1c1917] hover:text-[#0f766e] hover:border-[#0f766e]/35 hover:bg-[rgba(15,118,110,0.09)]'
+          }`}
+        >
+          {viewMode === 'preview' ? (
+            <BookOpen className="w-3.5 h-3.5 text-[#0f766e]" />
+          ) : (
+            <FileCode2 className="w-3.5 h-3.5 text-[#0f766e]" />
+          )}
+          <span className="whitespace-nowrap">{activeOption.label}</span>
+          <ChevronDown
+            className={`w-3.5 h-3.5 text-[#9a948a] transition-transform duration-150 ${
+              menuOpen ? 'rotate-180 text-[#0f766e]' : ''
+            }`}
+          />
+        </button>
+
+        {menuOpen && (
+          <div
+            role="menu"
+            aria-label="切换文档视图"
+            className="absolute right-0 mt-1.5 w-[212px] bg-white border border-[#e5e2da] rounded-[12px] shadow-[0_18px_40px_-14px_rgba(28,25,23,0.16),0_2px_8px_rgba(28,25,23,0.05)] p-1.5 z-50"
+          >
+            {VIEW_MODE_OPTIONS.map((option) => {
+              const selected = option.mode === viewMode;
+              return (
+                <button
+                  key={option.mode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    onViewModeChange(option.mode);
+                    setMenuOpen(false);
+                  }}
+                  className={`w-full flex items-start gap-2 px-2.5 py-2 rounded-[8px] text-left transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e]'
+                      : 'text-[#292524] hover:bg-[#efede8]'
+                  }`}
+                >
+                  <span className="w-4 h-4 mt-0.5 flex items-center justify-center shrink-0">
+                    {selected && <Check className="w-3.5 h-3.5 text-[#0f766e]" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium leading-tight">
+                      {option.label}
+                    </span>
+                    <span
+                      className={`block mt-0.5 text-[11.5px] leading-tight ${
+                        selected ? 'text-[#0f766e]/80' : 'text-[#9a948a]'
+                      }`}
+                    >
+                      {option.description}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function DocumentReaderPage() {
@@ -30,7 +227,7 @@ export function DocumentReaderPage() {
 
   const [doc, setDoc] = useState<ProjectDocumentResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [headings, setHeadings] = useState<TocHeading[]>([]);
+  const [viewMode, setViewMode] = useState<DocumentViewMode>('preview');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -51,44 +248,51 @@ export function DocumentReaderPage() {
   }, [id, docKind, revisionId, toast]);
 
   useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
     void loadDocument();
   }, [loadDocument]);
 
+  const headings = useMemo(
+    () => (doc?.content ? extractMarkdownHeadings(doc.content) : []),
+    [doc?.content],
+  );
+
   const hasToc = headings.length > 0;
+  const hasContent = Boolean(doc?.content?.trim());
   const isChangelog = docKind === 'changelog';
 
   // Inject sticky topbar header aligned 1:1 with the reading card below
   useEffect(() => {
     const title = isChangelog ? '迭代记录' : '需求说明书';
-    const meta = doc
-      ? [
-          doc.projectName,
-          doc.version ? `(${doc.version})` : '',
-          revisionId ? `修订 v.${doc.revisionNumber}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : undefined;
 
     setDocHeader({
       backHref: returnTo,
       backLabel: '返回',
       title,
-      meta,
       hasToc,
+      rightSlot: (
+        <DocumentViewActions
+          content={doc?.content ?? ''}
+          disabled={loading || !hasContent}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+        />
+      ),
     });
     return () => setDocHeader(null);
-  }, [doc, isChangelog, revisionId, returnTo, hasToc, setDocHeader]);
+  }, [doc?.content, loading, hasContent, isChangelog, returnTo, hasToc, viewMode, setDocHeader]);
 
   // Scroll spy for left sticky TOC card
   useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+
     if (headings.length === 0) {
       setActiveHeadingId('');
       return;
     }
+
     setActiveHeadingId(headings[0]!.id);
-    const container = scrollRef.current;
-    if (!container) return;
 
     const onScroll = () => {
       const containerTop = container.getBoundingClientRect().top;
@@ -105,9 +309,10 @@ export function DocumentReaderPage() {
       setActiveHeadingId(current);
     };
 
+    onScroll();
     container.addEventListener('scroll', onScroll, { passive: true });
     return () => container.removeEventListener('scroll', onScroll);
-  }, [headings]);
+  }, [headings, viewMode]);
 
   const scrollToHeading = (headingId: string) => {
     const el = document.getElementById(headingId);
@@ -141,6 +346,7 @@ export function DocumentReaderPage() {
                       {({ measureRef, triggerHandlers }) => (
                         <button
                           type="button"
+                          data-no-cooldown
                           onClick={() => scrollToHeading(h.id)}
                           {...triggerHandlers}
                           className={`w-full text-left flex flex-col gap-0.5 py-1.5 rounded-[8px] leading-[1.4] transition-colors cursor-pointer ${
@@ -176,7 +382,11 @@ export function DocumentReaderPage() {
           {loading ? (
             <div className="py-20 text-center text-[13.5px] text-[#9a948a]">正在加载文档内容...</div>
           ) : doc ? (
-            <MarkdownViewer content={doc.content} onHeadingsExtracted={setHeadings} />
+            viewMode === 'preview' ? (
+              <MarkdownViewer content={doc.content} />
+            ) : (
+              <MarkdownSourceViewer content={doc.content} headings={headings} />
+            )
           ) : (
             <div className="py-20 text-center text-[13.5px] text-[#9a948a]">未找到文档内容</div>
           )}

@@ -251,8 +251,8 @@ export function SquarePage() {
           data-no-cooldown
           className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1] bg-[#fcfbf9]"
         >
-          <div className="p-2.5 border-b border-[#ece9e1]">
-            <div className="relative">
+          <div className="h-[48px] shrink-0 px-2.5 border-b border-[#ece9e1] flex items-center">
+            <div className="relative w-full">
               <Search className="w-[13px] h-[13px] text-[#9a948a] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"

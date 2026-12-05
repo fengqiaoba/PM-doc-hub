@@ -222,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {/* Row 1: Single-line Sticky Global Topbar aligned 1:1 with the 2-column Shell Grid */}
         <div
-          className={`col-span-full h-[46px] grid items-center gap-x-3 min-w-0 ${
+          className={`col-span-full relative z-30 h-[46px] grid items-center gap-x-3 min-w-0 ${
             collapsed
               ? 'grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[64px_minmax(0,1fr)]'
               : 'grid-cols-[auto_minmax(0,1fr)] lg:grid-cols-[204px_minmax(0,1fr)]'

@@ -1,18 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import MarkdownIt from 'markdown-it';
 import { Maximize2, X } from 'lucide-react';
+import { parseMarkdownDocument, type TocHeading } from '../lib/markdown-utils';
 
-export interface TocHeading {
-  id: string;
-  level: number;
-  text: string;
-}
-
-interface MarkdownSegment {
-  type: 'html' | 'mermaid';
-  content: string;
-  index: number;
-}
+export type { TocHeading };
 
 let mermaidInitialized = false;
 
@@ -150,67 +140,7 @@ interface MarkdownViewerProps {
 }
 
 export function MarkdownViewer({ content, onHeadingsExtracted }: MarkdownViewerProps) {
-  const { segments, headings } = useMemo(() => {
-    const md = new MarkdownIt({
-      html: false,
-      linkify: true,
-      typographer: true,
-      breaks: true,
-    });
-
-    const extractedHeadings: TocHeading[] = [];
-    const seenIds = new Map<string, number>();
-
-    const makeHeadingId = (text: string) => {
-      const base =
-        text
-          .trim()
-          .toLowerCase()
-          .replace(/[^\w\u4e00-\u9fa5-]+/g, '-')
-          .replace(/^-+|-+$/g, '') || 'section';
-      const count = seenIds.get(base) ?? 0;
-      seenIds.set(base, count + 1);
-      return count === 0 ? base : `${base}-${count}`;
-    };
-
-    const tokens = md.parse(content || '', {});
-    for (let i = 0; i < tokens.length; i += 1) {
-      const token = tokens[i]!;
-      if (token.type === 'heading_open') {
-        const level = Number(token.tag.slice(1));
-        const inline = tokens[i + 1];
-        const text = inline?.content?.trim() || '';
-        if (level >= 2 && level <= 3 && text) {
-          const id = makeHeadingId(text);
-          token.attrSet('id', id);
-          extractedHeadings.push({ id, level, text });
-        }
-      }
-    }
-
-    const segs: MarkdownSegment[] = [];
-    let htmlTokenBuffer: typeof tokens = [];
-    let mermaidCounter = 0;
-
-    const flushHtml = () => {
-      if (htmlTokenBuffer.length === 0) return;
-      const html = md.renderer.render(htmlTokenBuffer, md.options, {});
-      segs.push({ type: 'html', content: html, index: segs.length });
-      htmlTokenBuffer = [];
-    };
-
-    for (const token of tokens) {
-      if (token.type === 'fence' && token.info.trim().toLowerCase() === 'mermaid') {
-        flushHtml();
-        segs.push({ type: 'mermaid', content: token.content.trim(), index: mermaidCounter++ });
-      } else {
-        htmlTokenBuffer.push(token);
-      }
-    }
-    flushHtml();
-
-    return { segments: segs, headings: extractedHeadings };
-  }, [content]);
+  const { segments, headings } = useMemo(() => parseMarkdownDocument(content), [content]);
 
   useEffect(() => {
     onHeadingsExtracted?.(headings);

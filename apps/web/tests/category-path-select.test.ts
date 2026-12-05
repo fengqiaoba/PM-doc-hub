@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { CategoryItem } from '@pm-doc-hub/shared';
 import {
   buildCategoryTree,
-  filterCategoryOptions,
   flattenCategoryOptions,
   getInitialExpandedIds,
   toggleAccordionExpand,
-} from '../src/components/CategoryPathSelect';
+} from '../src/lib/category-tree';
+import { filterCategoryOptions } from '../src/components/CategoryPathSelect';
 
 function makeCat(
   id: string,
@@ -121,6 +121,15 @@ describe('getInitialExpandedIds & toggleAccordionExpand', () => {
 
     expect([...expanded].sort()).toEqual(['admin', 'admin-print', 'admin-store']);
     expect(expanded.has('pos')).toBe(false);
+  });
+
+  it('clears descendant expansion when a parent is closed and reopened', () => {
+    const tree = buildCategoryTree(createSampleCategories());
+    const initiallyExpanded = getInitialExpandedIds(tree, 'admin-print-tpl');
+
+    const closed = toggleAccordionExpand(initiallyExpanded, 'admin', tree);
+    expect([...closed]).toEqual([]);
+    expect([...toggleAccordionExpand(closed, 'admin', tree)]).toEqual(['admin']);
   });
 
   it('collapses sibling branches when expanding another sibling (accordion)', () => {
