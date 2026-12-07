@@ -88,7 +88,10 @@ export function GroupColorPicker({
   };
 
   return (
-    <div className={`space-y-3.5 ${disabled ? 'opacity-60 pointer-events-none' : ''}`}>
+    <div
+      data-no-cooldown
+      className={`space-y-3.5 ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
+    >
       {/* Section 1: 20 High-Contrast Presets */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -100,30 +103,38 @@ export function GroupColorPicker({
           role="radiogroup"
           aria-label="预设图标颜色"
         >
-          {FOLDER_COLOR_PALETTE.map((preset) => {
+          {FOLDER_COLOR_PALETTE.map((preset, index) => {
             const selected = normalizedValue === preset.hex;
             const darkTick = needsDarkCheck(preset.hex);
+            const seq = index + 1;
             return (
               <button
                 key={preset.hex}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                title={`${preset.label} (${preset.hex})`}
+                aria-label={`${seq}号 ${preset.label}`}
+                title={`${seq}. ${preset.label} (${preset.hex})`}
                 onClick={() => {
                   setHsvOverride(null);
                   selectColor(preset.hex);
                 }}
                 style={{ backgroundColor: preset.hex }}
-                className={`w-7 h-7 rounded-[8px] flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
+                className={`relative w-7 h-7 rounded-[8px] flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
                   selected ? 'ring-2 ring-offset-2 ring-[#1c1917]' : 'border border-black/10'
                 }`}
               >
+                <span
+                  className={`text-[11px] font-semibold tabular-nums leading-none select-none ${
+                    darkTick ? 'text-[#1c1917]' : 'text-white'
+                  }`}
+                >
+                  {seq}
+                </span>
                 {selected && (
-                  <Check
-                    className={`w-3.5 h-3.5 ${darkTick ? 'text-[#1c1917]' : 'text-white'}`}
-                    strokeWidth={3}
-                  />
+                  <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-[#1c1917] text-white flex items-center justify-center shadow-xs pointer-events-none">
+                    <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                  </span>
                 )}
               </button>
             );

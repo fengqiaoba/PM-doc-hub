@@ -4,7 +4,7 @@ import { KeyRound, ShieldAlert } from 'lucide-react';
 import type { UserSummary } from '@pm-doc-hub/shared';
 import { apiPost } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { syncRememberedPassword } from '../lib/remembered-credentials';
+import { purgeLegacyRememberedCredentials } from '../lib/remembered-credentials';
 import { AuthShell } from '../components/AuthShell';
 import { useToast } from '../components/Toast';
 
@@ -30,7 +30,7 @@ export function ChangePasswordPage() {
         currentPassword,
         newPassword,
       });
-      syncRememberedPassword(res.user.username, newPassword);
+      purgeLegacyRememberedCredentials();
       setUser(res.user);
       toast.success('密码修改成功，正在进入工作台');
       navigate('/projects', { replace: true });
@@ -62,6 +62,7 @@ export function ChangePasswordPage() {
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className="input-paper w-full !h-[38px]"
@@ -73,6 +74,7 @@ export function ChangePasswordPage() {
               type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="input-paper w-full !h-[38px]"
@@ -84,6 +86,7 @@ export function ChangePasswordPage() {
               type="password"
               required
               minLength={8}
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="input-paper w-full !h-[38px]"

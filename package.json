@@ -1,6 +1,6 @@
 {
   "name": "pm-document-hosting-center",
-  "version": "1.1.5",
+  "version": "1.2.0",
   "private": true,
   "description": "PM 文档托管中心 — 轻量级产品原型、PRD 与迭代记录一体化托管平台",
   "license": "AGPL-3.0-only",
@@ -19,7 +19,7 @@
     "dev:web": "npm -w @pm-doc-hub/web run dev",
     "build": "npm -w @pm-doc-hub/shared run build && npm -w @pm-doc-hub/server run build && npm -w @pm-doc-hub/web run build && npm -w @pm-doc-hub/cli run build",
     "start": "node apps/server/dist/index.js",
-    "typecheck": "npm -w @pm-doc-hub/shared run typecheck && npm -w @pm-doc-hub/server run typecheck && npm -w @pm-doc-hub/web run typecheck && npm -w @pm-doc-hub/cli run typecheck",
+    "typecheck": "npm -w @pm-doc-hub/shared run build && npm -w @pm-doc-hub/server run typecheck && npm -w @pm-doc-hub/web run typecheck && npm -w @pm-doc-hub/cli run typecheck",
     "lint": "eslint \"packages/*/src/**/*.{ts,tsx}\" \"apps/*/src/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "backup": "node scripts/backup-sqlite.mjs",

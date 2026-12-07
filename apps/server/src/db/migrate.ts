@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { eq } from 'drizzle-orm';
 import type { AppConfig } from '../config.js';
+import { DEV_INIT_ADMIN_PASSWORD } from '../config.js';
 import { hashPassword } from '../security/password.js';
 import type { AppDatabase } from './index.js';
 import { categories, departments, users } from './schema.js';
@@ -28,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
   quota_bytes INTEGER NOT NULL DEFAULT 524288000,
   must_change_password INTEGER NOT NULL DEFAULT 0,
   last_login_at TEXT,
+  deleted_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -196,6 +198,15 @@ export async function runMigrationsAndSeed(
   sqlite.exec(MIGRATION_SQL);
 
   // Additive schema migrations for existing SQLite databases
+  const userCols = new Set(
+    (sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (!userCols.has('deleted_at')) {
+    sqlite.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
+  }
+
   const projectCols = new Set(
     (sqlite.prepare('PRAGMA table_info(projects)').all() as Array<{ name: string }>).map(
       (c) => c.name,
@@ -233,6 +244,27 @@ export async function runMigrationsAndSeed(
   const existingUsers = db.select({ id: users.id }).from(users).limit(1).all();
   if (existingUsers.length > 0) return;
 
+  const trimmedInitPassword = config.initAdminPassword.trim();
+  const trimmedInitUsername = config.initAdminUsername.trim();
+  if (config.isProduction) {
+    const weakPasswords = new Set([
+      DEV_INIT_ADMIN_PASSWORD.toLowerCase(),
+      'admin123',
+      'admin123456',
+      '12345678',
+      'password',
+      trimmedInitUsername.toLowerCase(),
+    ]);
+    if (
+      trimmedInitPassword.length < 8 ||
+      weakPasswords.has(trimmedInitPassword.toLowerCase())
+    ) {
+      throw new Error(
+        '生产环境首次初始化数据库时，必须通过 INIT_ADMIN_PASSWORD 设置独立的强初始管理员密码（至少 8 位且禁止使用公开默认密码 Admin@123456）',
+      );
+    }
+  }
+
   const now = new Date().toISOString();
   const rootDeptId = crypto.randomUUID();
   db.insert(departments)
@@ -246,7 +278,7 @@ export async function runMigrationsAndSeed(
     })
     .run();
 
-  const passwordHash = await hashPassword(config.initAdminPassword);
+  const passwordHash = await hashPassword(trimmedInitPassword || DEV_INIT_ADMIN_PASSWORD);
   db.insert(users)
     .values({
       id: crypto.randomUUID(),

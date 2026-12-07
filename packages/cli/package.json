@@ -1,6 +1,6 @@
 {
   "name": "@pm-doc-hub/cli",
-  "version": "1.1.5",
+  "version": "1.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@pm-doc-hub/shared": "*",
-    "adm-zip": "^0.5.16"
+    "adm-zip": "^0.6.1"
   },
   "devDependencies": {
     "@types/adm-zip": "^0.5.7"

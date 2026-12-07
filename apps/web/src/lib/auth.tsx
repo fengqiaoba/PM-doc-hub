@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { UserSummary } from '@pm-doc-hub/shared';
 import { apiGet, apiPost } from './api';
+import { purgeLegacyRememberedCredentials } from './remembered-credentials';
 
 interface AuthContextValue {
   user: UserSummary | null;
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    purgeLegacyRememberedCredentials();
     void refreshUser();
   }, [refreshUser]);
 

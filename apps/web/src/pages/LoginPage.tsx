@@ -5,9 +5,9 @@ import type { UserSummary } from '@pm-doc-hub/shared';
 import { apiGet, apiPost } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
-  clearRememberedCredentials,
-  loadRememberedCredentials,
-  saveRememberedCredentials,
+  clearRememberedUsername,
+  loadRememberedUsername,
+  saveRememberedUsername,
 } from '../lib/remembered-credentials';
 import { AuthShell } from '../components/AuthShell';
 import { useToast } from '../components/Toast';
@@ -17,11 +17,11 @@ export function LoginPage() {
   const { setUser } = useAuth();
   const toast = useToast();
 
-  const [initialCredentials] = useState(() => loadRememberedCredentials());
-  const [username, setUsername] = useState(initialCredentials.username);
-  const [password, setPassword] = useState(initialCredentials.password);
+  const [initialRemembered] = useState(() => loadRememberedUsername());
+  const [username, setUsername] = useState(initialRemembered.username);
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(initialCredentials.remembered);
+  const [remember, setRemember] = useState(initialRemembered.remembered);
   const [captchaCode, setCaptchaCode] = useState('');
   const [captchaSvg, setCaptchaSvg] = useState('');
   const [captchaToken, setCaptchaToken] = useState('');
@@ -46,7 +46,7 @@ export function LoginPage() {
   const handleRememberChange = (checked: boolean) => {
     setRemember(checked);
     if (!checked) {
-      clearRememberedCredentials();
+      clearRememberedUsername();
     }
   };
 
@@ -63,9 +63,9 @@ export function LoginPage() {
         captchaToken,
       });
       if (remember) {
-        saveRememberedCredentials(trimmedUsername, password);
+        saveRememberedUsername(trimmedUsername);
       } else {
-        clearRememberedCredentials();
+        clearRememberedUsername();
       }
       setUser(res.user);
       toast.success(`欢迎回来，${res.user.displayName}`);
@@ -100,7 +100,7 @@ export function LoginPage() {
               name="username"
               type="text"
               required
-              autoFocus={!initialCredentials.username}
+              autoFocus={!initialRemembered.username}
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -119,7 +119,7 @@ export function LoginPage() {
                 name="password"
                 type={showPassword ? 'text' : 'password'}
                 required
-                autoFocus={Boolean(initialCredentials.username && !initialCredentials.password)}
+                autoFocus={Boolean(initialRemembered.username)}
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -147,7 +147,6 @@ export function LoginPage() {
                 name="captcha"
                 type="text"
                 required
-                autoFocus={Boolean(initialCredentials.username && initialCredentials.password)}
                 autoComplete="off"
                 maxLength={8}
                 value={captchaCode}
@@ -183,7 +182,7 @@ export function LoginPage() {
               onChange={(e) => handleRememberChange(e.target.checked)}
               className="accent-[#0f766e] rounded"
             />
-            <span>在此设备上记住账号和密码</span>
+            <span>在此设备上记住账号（密码由浏览器安全管理）</span>
           </label>
 
           {error && (

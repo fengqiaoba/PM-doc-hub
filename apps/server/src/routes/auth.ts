@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   changePasswordSchema,
   loginSchema,
@@ -62,7 +62,11 @@ export function registerAuthRoutes(
       return reply.code(400).send({ error: '图形验证码错误或已过期' });
     }
 
-    const userRow = db.select().from(users).where(eq(users.username, username)).get();
+    const userRow = db
+      .select()
+      .from(users)
+      .where(and(eq(users.username, username), isNull(users.deletedAt)))
+      .get();
     if (!userRow) {
       writeLoginLog(null, false, '账号不存在');
       return reply.code(401).send({ error: '账号或密码错误' });
@@ -105,67 +109,139 @@ export function registerAuthRoutes(
 
     const { username, displayName, email, password, inviteCode } = parsed.data;
 
+    // Fast pre-checks before running expensive password hashing
     const existing = db.select({ id: users.id }).from(users).where(eq(users.username, username)).get();
     if (existing) {
       return reply.code(409).send({ error: '该账号名已被占用' });
     }
 
-    const invite = db.select().from(invitations).where(eq(invitations.code, inviteCode)).get();
-    if (!invite) {
+    const preInvite = db.select().from(invitations).where(eq(invitations.code, inviteCode)).get();
+    if (!preInvite) {
       return reply.code(400).send({ error: '邀请码不存在' });
     }
-    if (!invite.isActive) {
+    if (!preInvite.isActive) {
       return reply.code(400).send({ error: '该邀请码已被停用' });
     }
-    if (invite.expiresAt && new Date(invite.expiresAt).getTime() < Date.now()) {
+    if (preInvite.expiresAt && new Date(preInvite.expiresAt).getTime() < Date.now()) {
       return reply.code(400).send({ error: '该邀请码已过期' });
     }
-    if (invite.usedCount >= invite.maxUses) {
+    if (preInvite.usedCount >= preInvite.maxUses) {
       return reply.code(400).send({ error: '该邀请码使用次数已用尽' });
     }
 
-    const now = new Date().toISOString();
-    const userId = crypto.randomUUID();
     const passwordHash = await hashPassword(password);
+    const userId = crypto.randomUUID();
+    const now = new Date().toISOString();
 
-    db.insert(users)
-      .values({
-        id: userId,
-        username,
-        displayName,
-        email: email || null,
-        passwordHash,
-        role: invite.role,
-        status: 'active',
-        departmentId: invite.departmentId,
-        quotaBytes: config.defaultUserQuotaBytes,
-        mustChangePassword: false,
-        lastLoginAt: now,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
+    class RegisterHttpError extends Error {
+      constructor(
+        public readonly statusCode: number,
+        message: string,
+      ) {
+        super(message);
+      }
+    }
 
-    db.update(invitations)
-      .set({ usedCount: invite.usedCount + 1 })
-      .where(eq(invitations.id, invite.id))
-      .run();
+    let registeredRole = preInvite.role;
 
-    db.insert(loginLogs)
-      .values({
-        id: crypto.randomUUID(),
-        userId,
-        username,
-        success: true,
-        reason: '邀请码注册并登录',
-        ip: request.ip || null,
-        userAgent: request.headers['user-agent'] || null,
-        createdAt: now,
-      })
-      .run();
+    try {
+      db.transaction(
+        (tx) => {
+          const dupUser = tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.username, username))
+            .get();
+          if (dupUser) {
+            throw new RegisterHttpError(409, '该账号名已被占用');
+          }
+
+          const inviteRow = tx
+            .select()
+            .from(invitations)
+            .where(eq(invitations.code, inviteCode))
+            .get();
+          if (!inviteRow) {
+            throw new RegisterHttpError(400, '邀请码不存在');
+          }
+          if (!inviteRow.isActive) {
+            throw new RegisterHttpError(400, '该邀请码已被停用');
+          }
+          if (inviteRow.expiresAt && new Date(inviteRow.expiresAt).getTime() < Date.now()) {
+            throw new RegisterHttpError(400, '该邀请码已过期');
+          }
+          if (inviteRow.usedCount >= inviteRow.maxUses) {
+            throw new RegisterHttpError(400, '该邀请码使用次数已用尽');
+          }
+
+          const updated = tx
+            .update(invitations)
+            .set({ usedCount: sql`${invitations.usedCount} + 1` })
+            .where(
+              and(
+                eq(invitations.id, inviteRow.id),
+                eq(invitations.isActive, true),
+                sql`${invitations.usedCount} < ${invitations.maxUses}`,
+              ),
+            )
+            .returning({
+              id: invitations.id,
+              role: invitations.role,
+              departmentId: invitations.departmentId,
+            })
+            .get();
+
+          if (!updated) {
+            throw new RegisterHttpError(400, '该邀请码使用次数已用尽或已失效');
+          }
+
+          registeredRole = updated.role;
+
+          tx.insert(users)
+            .values({
+              id: userId,
+              username,
+              displayName,
+              email: email || null,
+              passwordHash,
+              role: updated.role,
+              status: 'active',
+              departmentId: updated.departmentId,
+              quotaBytes: config.defaultUserQuotaBytes,
+              mustChangePassword: false,
+              lastLoginAt: now,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .run();
+
+          tx.insert(loginLogs)
+            .values({
+              id: crypto.randomUUID(),
+              userId,
+              username,
+              success: true,
+              reason: '邀请码注册并登录',
+              ip: request.ip || null,
+              userAgent: request.headers['user-agent'] || null,
+              createdAt: now,
+            })
+            .run();
+        },
+        { behavior: 'immediate' },
+      );
+    } catch (err) {
+      if (err instanceof RegisterHttpError) {
+        return reply.code(err.statusCode).send({ error: err.message });
+      }
+      if (err instanceof Error && /UNIQUE constraint failed: users\.username/i.test(err.message)) {
+        return reply.code(409).send({ error: '该账号名已被占用' });
+      }
+      throw err;
+    }
 
     const token = await signSessionToken(
-      { sub: userId, username, role: invite.role },
+      { sub: userId, username, role: registeredRole },
       config.jwtSecret,
     );
     setSessionCookie(reply, token, config);

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +20,7 @@ import {
   type PrototypeGroupItem,
   type TreeNode,
 } from '@pm-doc-hub/shared';
+import { computeFloatingMenuPosition } from '../lib/floating-menu';
 import { GroupColorPicker } from './GroupColorPicker';
 import { GroupFolderIcon } from './GroupFolderIcon';
 import { Modal } from './Modal';
@@ -52,7 +54,13 @@ export function GroupTree({
   onDelete,
 }: GroupTreeProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<{
+    node: TreeNode<PrototypeGroupItem>;
+    siblingIndex: number;
+    siblingCount: number;
+    triggerEl: HTMLButtonElement;
+  } | null>(null);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({ visibility: 'hidden' });
 
   const [createModal, setCreateModal] = useState<{
     open: boolean;
@@ -76,6 +84,7 @@ export function GroupTree({
   }>({ open: false, id: '', name: '', color: '' });
 
   const [submitting, setSubmitting] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const tree = useMemo(() => buildTree(groups), [groups]);
@@ -91,15 +100,69 @@ export function GroupTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups.length]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!openMenu) return;
+
+    const updatePosition = () => {
+      const triggerRect = openMenu.triggerEl.getBoundingClientRect();
+      const scrollRect = scrollContainerRef.current?.getBoundingClientRect();
+      if (
+        scrollRect &&
+        (triggerRect.bottom < scrollRect.top || triggerRect.top > scrollRect.bottom)
+      ) {
+        setOpenMenu(null);
+        return;
+      }
+      const menuEl = menuRef.current;
+      const menuWidth = menuEl?.offsetWidth || 192;
+      const menuHeight = menuEl?.offsetHeight || 224;
+      const pos = computeFloatingMenuPosition({
+        trigger: triggerRect,
+        menuWidth,
+        menuHeight,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        boundaryBottom: scrollRect?.bottom,
+      });
+      setMenuStyle({
+        position: 'fixed',
+        top: pos.top,
+        left: pos.left,
+        zIndex: 70,
+        visibility: 'visible',
+      });
+    };
+
+    updatePosition();
+
     const onDocClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
+      const target = e.target as Node;
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        !openMenu.triggerEl.contains(target)
+      ) {
+        setOpenMenu(null);
       }
     };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu]);
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -164,7 +227,7 @@ export function GroupTree({
     const isExpanded = expandedIds.has(node.id);
     const hasChildren = node.children.length > 0;
     const isSelected = selectedGroupId === node.id;
-    const isMenuOpen = openMenuId === node.id;
+    const isMenuOpen = openMenu?.node.id === node.id;
     const nodeCounts = counts.get(node.id) ?? {
       selfCount: node.projectCount,
       totalCount: node.projectCount,
@@ -240,7 +303,7 @@ export function GroupTree({
               type="button"
               data-no-cooldown
               onClick={() => {
-                setOpenMenuId(null);
+                setOpenMenu(null);
                 setNewName('');
                 setNewColor('');
                 setCreateModal({ open: true, parentId: node.id, parentName: node.name });
@@ -253,115 +316,25 @@ export function GroupTree({
             <button
               type="button"
               data-no-cooldown
-              onClick={() => setOpenMenuId(isMenuOpen ? null : node.id)}
+              onClick={(e) => {
+                if (isMenuOpen) {
+                  setOpenMenu(null);
+                } else {
+                  setMenuStyle({ visibility: 'hidden' });
+                  setOpenMenu({
+                    node,
+                    siblingIndex,
+                    siblingCount,
+                    triggerEl: e.currentTarget,
+                  });
+                }
+              }}
               className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
               title="更多操作"
             >
               <MoreHorizontal className="w-[15px] h-[15px]" />
             </button>
           </div>
-
-          {isMenuOpen && (
-            <div
-              ref={menuRef}
-              onClick={(e) => e.stopPropagation()}
-              className="absolute right-1 top-9 z-40 w-48 bg-white rounded-[12px] shadow-[0_18px_40px_-14px_rgba(28,25,23,0.18),0_2px_8px_rgba(28,25,23,0.06)] border border-[#e5e2da] p-1.5 text-[12.5px] text-[#292524]"
-            >
-              <div className="flex items-center justify-between px-2 py-1 border-b border-[#ece9e1] mb-1">
-                <span className="text-[11.5px] text-[#9a948a]">同级排序</span>
-                <div className="inline-flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    disabled={siblingIndex === 0}
-                    onClick={async () => {
-                      setOpenMenuId(null);
-                      await onReorder(node.id, 'up');
-                    }}
-                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#57534e] hover:bg-[#efede8] hover:text-[#0f766e] disabled:opacity-30 cursor-pointer"
-                    title="同级上移"
-                  >
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={siblingIndex >= siblingCount - 1}
-                    onClick={async () => {
-                      setOpenMenuId(null);
-                      await onReorder(node.id, 'down');
-                    }}
-                    className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#57534e] hover:bg-[#efede8] hover:text-[#0f766e] disabled:opacity-30 cursor-pointer"
-                    title="同级下移"
-                  >
-                    <ArrowDown className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenuId(null);
-                  setNewName('');
-                  setNewColor('');
-                  setCreateModal({ open: true, parentId: node.id, parentName: node.name });
-                }}
-                className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
-              >
-                <FolderPlus className="w-3.5 h-3.5 text-[#57534e]" />
-                <span>新建子分组</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenuId(null);
-                  setRenameModal({ open: true, id: node.id, name: node.name });
-                }}
-                className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5 text-[#57534e]" />
-                <span>重命名</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenMenuId(null);
-                  setColorModal({
-                    open: true,
-                    id: node.id,
-                    name: node.name,
-                    color: node.color || '',
-                  });
-                }}
-                className="w-full h-8 flex items-center justify-between px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
-              >
-                <span className="flex items-center gap-2">
-                  <Palette className="w-3.5 h-3.5 text-[#57534e]" />
-                  <span>图标颜色</span>
-                </span>
-                <GroupFolderIcon color={node.color} size={14} />
-              </button>
-
-              <div className="my-1 border-t border-[#ece9e1]" />
-
-              <button
-                type="button"
-                onClick={async () => {
-                  setOpenMenuId(null);
-                  if (
-                    window.confirm(
-                      `确定删除分组「${node.name}」吗？子分组将自动提升到上一级，已关联项目将变为未分组。`,
-                    )
-                  ) {
-                    await onDelete(node.id);
-                  }
-                }}
-                className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] text-[#c4320a] hover:bg-[#fee2e2] cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>删除分组</span>
-              </button>
-            </div>
-          )}
         </div>
 
         {hasChildren && isExpanded && (
@@ -391,7 +364,10 @@ export function GroupTree({
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-2.5 pt-2.5 pb-2 space-y-1">
+      <div
+        ref={scrollContainerRef}
+        className="flex-1 min-h-0 overflow-y-auto px-2.5 pt-2.5 pb-2 space-y-1"
+      >
         <button
           type="button"
           data-no-cooldown
@@ -474,6 +450,119 @@ export function GroupTree({
           />
         </div>
       </div>
+
+      {/* Portal Context Menu with Viewport-Aware Flip */}
+      {openMenu &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={menuStyle}
+            data-no-cooldown
+            onClick={(e) => e.stopPropagation()}
+            className="w-48 bg-white rounded-[12px] shadow-[0_18px_40px_-14px_rgba(28,25,23,0.18),0_2px_8px_rgba(28,25,23,0.06)] border border-[#e5e2da] p-1.5 text-[12.5px] text-[#292524]"
+          >
+            <div className="flex items-center justify-between px-2 py-1 border-b border-[#ece9e1] mb-1">
+              <span className="text-[11.5px] text-[#9a948a]">同级排序</span>
+              <div className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  disabled={openMenu.siblingIndex === 0}
+                  onClick={async () => {
+                    const targetId = openMenu.node.id;
+                    setOpenMenu(null);
+                    await onReorder(targetId, 'up');
+                  }}
+                  className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#57534e] hover:bg-[#efede8] hover:text-[#0f766e] disabled:opacity-30 cursor-pointer"
+                  title="同级上移"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={openMenu.siblingIndex >= openMenu.siblingCount - 1}
+                  onClick={async () => {
+                    const targetId = openMenu.node.id;
+                    setOpenMenu(null);
+                    await onReorder(targetId, 'down');
+                  }}
+                  className="w-6 h-6 rounded-[6px] flex items-center justify-center text-[#57534e] hover:bg-[#efede8] hover:text-[#0f766e] disabled:opacity-30 cursor-pointer"
+                  title="同级下移"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const { id, name } = openMenu.node;
+                setOpenMenu(null);
+                setNewName('');
+                setNewColor('');
+                setCreateModal({ open: true, parentId: id, parentName: name });
+              }}
+              className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-[#57534e]" />
+              <span>新建子分组</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { id, name } = openMenu.node;
+                setOpenMenu(null);
+                setRenameModal({ open: true, id, name });
+              }}
+              className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#57534e]" />
+              <span>重命名</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const { id, name, color } = openMenu.node;
+                setOpenMenu(null);
+                setColorModal({
+                  open: true,
+                  id,
+                  name,
+                  color: color || '',
+                });
+              }}
+              className="w-full h-8 flex items-center justify-between px-2 rounded-[8px] hover:bg-[#efede8] cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Palette className="w-3.5 h-3.5 text-[#57534e]" />
+                <span>图标颜色</span>
+              </span>
+              <GroupFolderIcon color={openMenu.node.color} size={14} />
+            </button>
+
+            <div className="my-1 border-t border-[#ece9e1]" />
+
+            <button
+              type="button"
+              onClick={async () => {
+                const { id, name } = openMenu.node;
+                setOpenMenu(null);
+                if (
+                  window.confirm(
+                    `确定删除分组「${name}」吗？子分组将自动提升到上一级，已关联项目将变为未分组。`,
+                  )
+                ) {
+                  await onDelete(id);
+                }
+              }}
+              className="w-full h-8 flex items-center gap-2 px-2 rounded-[8px] text-[#c4320a] hover:bg-[#fee2e2] cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>删除分组</span>
+            </button>
+          </div>,
+          document.body,
+        )}
 
       {/* Create Group Modal with Full 20-Preset + HSV Color Picker */}
       <Modal

@@ -1,6 +1,14 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { extractZipBufferSafely, sha256Buffer } from './archiver.js';
+import {
+  extractZipBufferToStaging,
+  listPrototypeDirFiles,
+  resolveSafePathWithinProject,
+  sanitizeRemoteFileName,
+  sha256Buffer,
+} from './archiver.js';
 import { PmSyncClient, type SyncStatusResponse } from './client.js';
 import type { GlobalSyncConfig, SyncState, SyncTargetConfig } from './config.js';
 import {
@@ -189,9 +197,15 @@ export async function pushSingleProject(
         manifest.targets[targetName] = { projectId: created.projectId };
         manifestChanged = true;
 
+        const trackedProtoFiles =
+          assets.prototype.kind === 'dir'
+            ? listPrototypeDirFiles(assets.prototype.absPath)
+            : [path.basename(assets.prototype.absPath)];
+
         ctx.state.projects[stateKey] = {
           projectId: created.projectId,
           prototypeHash: assets.prototype.hash,
+          prototypeFiles: trackedProtoFiles,
           requirementsHash: assets.requirements?.hash ?? null,
           iterationHash: assets.iteration?.hash ?? null,
           groupPath,
@@ -295,9 +309,15 @@ export async function pushSingleProject(
           ...(iterVerChanged ? { changelogVersion: iterVersion } : {}),
         });
 
+        const trackedProtoFiles =
+          assets.prototype.kind === 'dir'
+            ? listPrototypeDirFiles(assets.prototype.absPath)
+            : [path.basename(assets.prototype.absPath)];
+
         ctx.state.projects[stateKey] = {
           projectId: remoteProject.id,
           prototypeHash: assets.prototype.hash,
+          prototypeFiles: trackedProtoFiles,
           requirementsHash: assets.requirements?.hash ?? null,
           iterationHash: assets.iteration?.hash ?? null,
           groupPath,
@@ -340,9 +360,15 @@ export async function pushSingleProject(
         note: options.note || `通过 pm-sync CLI 增量同步 (${changedParts.join('、')})`,
       });
 
+      const trackedProtoFiles =
+        assets.prototype.kind === 'dir'
+          ? listPrototypeDirFiles(assets.prototype.absPath)
+          : [path.basename(assets.prototype.absPath)];
+
       ctx.state.projects[stateKey] = {
         projectId: updated.projectId,
         prototypeHash: assets.prototype.hash,
+        prototypeFiles: trackedProtoFiles,
         requirementsHash: assets.requirements?.hash ?? null,
         iterationHash: assets.iteration?.hash ?? null,
         groupPath,
@@ -395,6 +421,22 @@ export interface PullSummary {
   name: string;
   targetName: string;
   filesUpdated: string[];
+  preservedLocalChanges: string[];
+}
+
+function pruneEmptyParentDirs(startDir: string, stopAtDir: string): void {
+  const resolvedStop = path.resolve(stopAtDir);
+  let cursor = path.resolve(startDir);
+  while (cursor !== resolvedStop && cursor.startsWith(`${resolvedStop}${path.sep}`)) {
+    try {
+      const entries = fs.readdirSync(cursor);
+      if (entries.length > 0) break;
+      fs.rmdirSync(cursor);
+      cursor = path.dirname(cursor);
+    } catch {
+      break;
+    }
+  }
 }
 
 export async function pullSingleProject(
@@ -408,6 +450,8 @@ export async function pullSingleProject(
   const resolvedDir = path.resolve(projectDir);
   const manifest = loadManifest(resolvedDir);
   const client = clientFactory ? clientFactory(targetCfg) : new PmSyncClient(targetCfg);
+  const stateKey = `${manifest.syncKey}::${targetName}`;
+  const lastState = state.projects[stateKey] ?? null;
 
   const statusRes = await client.getStatus();
   const mappedId = manifest.targets[targetName]?.projectId ?? null;
@@ -419,76 +463,224 @@ export async function pullSingleProject(
   }
 
   const detail = await client.getProjectDetail(matched.id);
-  const filesUpdated: string[] = [];
 
-  const protoDownload = await client.downloadLatestPrototype(detail.id);
-  const protoAbs = path.resolve(resolvedDir, manifest.prototype);
+  // 1. Pre-validate all local target paths against project directory & symlink boundaries
   const targetLooksHtml = /\.html?$/i.test(manifest.prototype);
-
-  if (targetLooksHtml && protoDownload.contentType.includes('text/html')) {
-    fs.mkdirSync(path.dirname(protoAbs), { recursive: true });
-    fs.writeFileSync(protoAbs, protoDownload.buffer);
-    filesUpdated.push(`原型 ${manifest.prototype}`);
-  } else {
-    const extractDir = targetLooksHtml ? path.dirname(protoAbs) : protoAbs;
-    const count = extractZipBufferSafely(protoDownload.buffer, extractDir);
-    filesUpdated.push(`原型包 ${manifest.prototype} (${count} 个文件)`);
+  const protoAbs = resolveSafePathWithinProject(resolvedDir, manifest.prototype, {
+    allowSelf: !targetLooksHtml,
+  });
+  const extractDir = targetLooksHtml ? path.dirname(protoAbs) : protoAbs;
+  if (extractDir !== resolvedDir) {
+    resolveSafePathWithinProject(resolvedDir, path.relative(resolvedDir, extractDir), {
+      allowSelf: true,
+    });
   }
 
-  manifest.versions.prototype = detail.prototypeVersion || manifest.versions.prototype;
+  const nextReqRel = detail.hasPrd
+    ? manifest.requirements || `./${sanitizeRemoteFileName(detail.prdFileName, '需求说明书.md')}`
+    : manifest.requirements;
+  const nextReqAbs = nextReqRel ? resolveSafePathWithinProject(resolvedDir, nextReqRel) : null;
 
-  let reqHash: string | null = null;
-  if (detail.hasPrd) {
-    const prd = await client.getDocument(detail.id, 'prd');
-    const reqRel = manifest.requirements || `./${detail.prdFileName || '需求说明书.md'}`;
-    const reqAbs = path.resolve(resolvedDir, reqRel);
-    fs.mkdirSync(path.dirname(reqAbs), { recursive: true });
-    const buf = Buffer.from(prd.content, 'utf8');
-    fs.writeFileSync(reqAbs, buf);
-    manifest.requirements = reqRel;
-    manifest.versions.requirements = prd.version || detail.prdVersion || 'v1.0';
-    reqHash = sha256Buffer(buf);
-    filesUpdated.push(`PRD ${reqRel} (${manifest.versions.requirements})`);
+  const nextIterRel = detail.hasChangelog
+    ? manifest.iteration || `./${sanitizeRemoteFileName(detail.changelogFileName, '迭代记录.md')}`
+    : manifest.iteration;
+  const nextIterAbs = nextIterRel ? resolveSafePathWithinProject(resolvedDir, nextIterRel) : null;
+
+  // 2. Stage all remote downloads & extractions before touching any local project files
+  const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-sync-pull-'));
+  const filesUpdated: string[] = [];
+  const preservedLocalChanges: string[] = [];
+
+  try {
+    const protoDownload = await client.downloadLatestPrototype(detail.id);
+    const isSingleHtmlPull =
+      targetLooksHtml && protoDownload.contentType.includes('text/html');
+
+    let stagedProtoDir: string | null = null;
+    let pulledProtoFiles: string[] = [];
+    let pulledProtoHash = '';
+
+    if (isSingleHtmlPull) {
+      pulledProtoHash = sha256Buffer(protoDownload.buffer);
+      pulledProtoFiles = [path.basename(protoAbs)];
+    } else {
+      stagedProtoDir = path.join(stageRoot, 'prototype');
+      const stagedZip = extractZipBufferToStaging(protoDownload.buffer, stagedProtoDir);
+      pulledProtoFiles = stagedZip.files;
+      pulledProtoHash = stagedZip.contentHash;
+      // Validate every target file path within project boundary BEFORE writing anything
+      for (const relFile of pulledProtoFiles) {
+        const destRelFromProject = path.relative(resolvedDir, path.join(extractDir, relFile));
+        resolveSafePathWithinProject(resolvedDir, destRelFromProject);
+      }
+    }
+
+    let prdBuf: Buffer | null = null;
+    let prdVersion = '';
+    if (detail.hasPrd) {
+      const prd = await client.getDocument(detail.id, 'prd');
+      prdBuf = Buffer.from(prd.content, 'utf8');
+      prdVersion = prd.version || detail.prdVersion || 'v1.0';
+    }
+
+    let iterBuf: Buffer | null = null;
+    let iterVersion = '';
+    if (detail.hasChangelog) {
+      const cl = await client.getDocument(detail.id, 'changelog');
+      iterBuf = Buffer.from(cl.content, 'utf8');
+      iterVersion = cl.version || detail.changelogVersion || 'v1.0';
+    }
+
+    // 3. Apply staged prototype files and remove tracked files deleted on remote
+    if (isSingleHtmlPull) {
+      fs.mkdirSync(path.dirname(protoAbs), { recursive: true });
+      const tmpFile = `${protoAbs}.pm-sync-tmp-${crypto.randomBytes(4).toString('hex')}`;
+      fs.writeFileSync(tmpFile, protoDownload.buffer);
+      fs.renameSync(tmpFile, protoAbs);
+      filesUpdated.push(`原型 ${manifest.prototype}`);
+    } else if (stagedProtoDir) {
+      fs.mkdirSync(extractDir, { recursive: true });
+      const pulledSet = new Set(pulledProtoFiles);
+
+      // Copy newly pulled files into verified destinations
+      for (const relFile of pulledProtoFiles) {
+        const destRelFromProject = path.relative(resolvedDir, path.join(extractDir, relFile));
+        const destAbs = resolveSafePathWithinProject(resolvedDir, destRelFromProject);
+        const srcAbs = path.join(stagedProtoDir, relFile);
+        fs.mkdirSync(path.dirname(destAbs), { recursive: true });
+        fs.copyFileSync(srcAbs, destAbs);
+      }
+
+      // Remove tracked files that were deleted on remote
+      const previouslyTrackedFiles =
+        lastState?.prototypeFiles ??
+        (extractDir !== resolvedDir && fs.existsSync(extractDir)
+          ? listPrototypeDirFiles(extractDir)
+          : []);
+      let removedCount = 0;
+      for (const oldRel of previouslyTrackedFiles) {
+        if (pulledSet.has(oldRel)) continue;
+        const oldRelFromProject = path.relative(resolvedDir, path.join(extractDir, oldRel));
+        try {
+          const oldAbs = resolveSafePathWithinProject(resolvedDir, oldRelFromProject);
+          if (fs.existsSync(oldAbs) && fs.statSync(oldAbs).isFile()) {
+            fs.unlinkSync(oldAbs);
+            pruneEmptyParentDirs(path.dirname(oldAbs), extractDir);
+            removedCount += 1;
+          }
+        } catch {
+          // Skip out-of-boundary legacy state entries safely
+        }
+      }
+
+      filesUpdated.push(
+        removedCount > 0
+          ? `原型包 ${manifest.prototype} (${pulledProtoFiles.length} 个文件，已清理 ${removedCount} 个远端已删文件)`
+          : `原型包 ${manifest.prototype} (${pulledProtoFiles.length} 个文件)`,
+      );
+
+      // Detect any remaining untracked local-only files in dedicated prototype dir
+      if (extractDir !== resolvedDir) {
+        const remainingLocalFiles = listPrototypeDirFiles(extractDir).filter(
+          (f) => !pulledSet.has(f),
+        );
+        if (remainingLocalFiles.length > 0) {
+          preservedLocalChanges.push(
+            `原型目录中保留了 ${remainingLocalFiles.length} 个本地未发布文件`,
+          );
+        }
+      }
+    }
+
+    manifest.versions.prototype = detail.prototypeVersion || manifest.versions.prototype;
+
+    // 4. Apply PRD: write remote doc, or clean up / preserve unpublished local doc if remote deleted it
+    let syncedReqHash: string | null = null;
+    if (detail.hasPrd && prdBuf && nextReqRel && nextReqAbs) {
+      fs.mkdirSync(path.dirname(nextReqAbs), { recursive: true });
+      fs.writeFileSync(nextReqAbs, prdBuf);
+      manifest.requirements = nextReqRel;
+      manifest.versions.requirements = prdVersion;
+      syncedReqHash = sha256Buffer(prdBuf);
+      filesUpdated.push(`PRD ${nextReqRel} (${prdVersion})`);
+    } else if (!detail.hasPrd) {
+      if (nextReqRel && nextReqAbs && fs.existsSync(nextReqAbs) && fs.statSync(nextReqAbs).isFile()) {
+        const localReqHash = sha256Buffer(fs.readFileSync(nextReqAbs));
+        if (lastState && lastState.requirementsHash === localReqHash) {
+          fs.unlinkSync(nextReqAbs);
+          manifest.requirements = null;
+          delete manifest.versions.requirements;
+          filesUpdated.push(`已移除远端已删除的 PRD ${nextReqRel}`);
+        } else {
+          preservedLocalChanges.push(`保留本地未发布的 PRD ${nextReqRel}（远端无此文档）`);
+        }
+      } else {
+        manifest.requirements = null;
+        delete manifest.versions.requirements;
+      }
+      syncedReqHash = null;
+    }
+
+    // 5. Apply Changelog: write remote doc, or clean up / preserve unpublished local doc if remote deleted it
+    let syncedIterHash: string | null = null;
+    if (detail.hasChangelog && iterBuf && nextIterRel && nextIterAbs) {
+      fs.mkdirSync(path.dirname(nextIterAbs), { recursive: true });
+      fs.writeFileSync(nextIterAbs, iterBuf);
+      manifest.iteration = nextIterRel;
+      manifest.versions.iteration = iterVersion;
+      syncedIterHash = sha256Buffer(iterBuf);
+      filesUpdated.push(`迭代记录 ${nextIterRel} (${iterVersion})`);
+    } else if (!detail.hasChangelog) {
+      if (
+        nextIterRel &&
+        nextIterAbs &&
+        fs.existsSync(nextIterAbs) &&
+        fs.statSync(nextIterAbs).isFile()
+      ) {
+        const localIterHash = sha256Buffer(fs.readFileSync(nextIterAbs));
+        if (lastState && lastState.iterationHash === localIterHash) {
+          fs.unlinkSync(nextIterAbs);
+          manifest.iteration = null;
+          delete manifest.versions.iteration;
+          filesUpdated.push(`已移除远端已删除的迭代记录 ${nextIterRel}`);
+        } else {
+          preservedLocalChanges.push(`保留本地未发布的迭代记录 ${nextIterRel}（远端无此文档）`);
+        }
+      } else {
+        manifest.iteration = null;
+        delete manifest.versions.iteration;
+      }
+      syncedIterHash = null;
+    }
+
+    manifest.targets[targetName] = { projectId: detail.id };
+    saveManifest(resolvedDir, manifest);
+
+    // 6. Write sync state reflecting ACTUAL remote-synced content (never mark unpublished local edits as synced)
+    const groupPath = resolveEffectiveGroupPath(resolvedDir, manifest, config.workspaceRoot);
+    state.projects[stateKey] = {
+      projectId: detail.id,
+      prototypeHash: pulledProtoHash,
+      prototypeFiles: pulledProtoFiles,
+      requirementsHash: syncedReqHash,
+      iterationHash: syncedIterHash,
+      groupPath,
+      name: manifest.name,
+      prototypeVersion: manifest.versions.prototype,
+      requirementsVersion: detail.hasPrd ? manifest.versions.requirements || '' : '',
+      iterationVersion: detail.hasChangelog ? manifest.versions.iteration || '' : '',
+      remoteUpdatedAt: detail.updatedAt,
+      syncedAt: new Date().toISOString(),
+    };
+
+    return {
+      projectDir: resolvedDir,
+      name: manifest.name,
+      targetName,
+      filesUpdated,
+      preservedLocalChanges,
+    };
+  } finally {
+    fs.rmSync(stageRoot, { recursive: true, force: true });
   }
-
-  let iterHash: string | null = null;
-  if (detail.hasChangelog) {
-    const cl = await client.getDocument(detail.id, 'changelog');
-    const iterRel = manifest.iteration || `./${detail.changelogFileName || '迭代记录.md'}`;
-    const iterAbs = path.resolve(resolvedDir, iterRel);
-    fs.mkdirSync(path.dirname(iterAbs), { recursive: true });
-    const buf = Buffer.from(cl.content, 'utf8');
-    fs.writeFileSync(iterAbs, buf);
-    manifest.iteration = iterRel;
-    manifest.versions.iteration = cl.version || detail.changelogVersion || 'v1.0';
-    iterHash = sha256Buffer(buf);
-    filesUpdated.push(`迭代记录 ${iterRel} (${manifest.versions.iteration})`);
-  }
-
-  manifest.targets[targetName] = { projectId: detail.id };
-  saveManifest(resolvedDir, manifest);
-
-  // Refresh state hashes from freshly written files so subsequent push skips cleanly
-  const refreshedAssets = collectProjectAssets(resolvedDir, manifest);
-  const groupPath = resolveEffectiveGroupPath(resolvedDir, manifest, config.workspaceRoot);
-  state.projects[`${manifest.syncKey}::${targetName}`] = {
-    projectId: detail.id,
-    prototypeHash: refreshedAssets.prototype.hash,
-    requirementsHash: reqHash ?? refreshedAssets.requirements?.hash ?? null,
-    iterationHash: iterHash ?? refreshedAssets.iteration?.hash ?? null,
-    groupPath,
-    name: manifest.name,
-    prototypeVersion: manifest.versions.prototype,
-    requirementsVersion: manifest.versions.requirements || '',
-    iterationVersion: manifest.versions.iteration || '',
-    remoteUpdatedAt: detail.updatedAt,
-    syncedAt: new Date().toISOString(),
-  };
-
-  return {
-    projectDir: resolvedDir,
-    name: manifest.name,
-    targetName,
-    filesUpdated,
-  };
 }

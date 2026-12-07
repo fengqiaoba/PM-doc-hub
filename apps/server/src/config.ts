@@ -8,6 +8,7 @@ export interface AppConfig {
   nodeEnv: string;
   isProduction: boolean;
   basePath: string;
+  prototypeOrigin: string | null;
   dataDir: string;
   jwtSecret: string;
   encryptionKey: string;
@@ -25,6 +26,50 @@ export interface AppConfig {
   previewTimeoutMs: number;
   previewConcurrency: number;
   webDistDir: string;
+}
+
+const DEV_JWT_SECRET = 'pm-doc-hub-dev-jwt-secret-change-in-production-32chars';
+const DEV_ENCRYPTION_KEY = 'pm-doc-hub-dev-aes-secret-change-in-production-32chars';
+export const DEV_INIT_ADMIN_PASSWORD = 'Admin@123456';
+
+const INSECURE_PLACEHOLDER_SECRETS = new Set([
+  DEV_JWT_SECRET,
+  DEV_ENCRYPTION_KEY,
+  'please-change-jwt-secret-in-production-32chars',
+  'please-change-aes-key-in-production-32chars',
+  'change-me',
+  'changeme',
+]);
+
+export function isInsecureProductionSecret(secret: string): boolean {
+  const trimmed = secret.trim();
+  if (trimmed.length < 32) return true;
+  if (INSECURE_PLACEHOLDER_SECRETS.has(trimmed)) return true;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes('change-in-production') ||
+    lower.includes('please-change') ||
+    lower.includes('replace-with') ||
+    lower.includes('default-secret')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function normalizeOptionalOrigin(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error(`PROTOTYPE_ORIGIN 必须为 http 或 https 源: ${trimmed}`);
+    }
+    return parsed.origin;
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PROTOTYPE_ORIGIN')) throw err;
+    throw new Error(`PROTOTYPE_ORIGIN 格式无效: ${trimmed}`);
+  }
 }
 
 function loadEnvFile(filePath: string): void {
@@ -58,7 +103,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   loadEnvFile(path.resolve(cwd, '../../.env.local'));
 
   const env = process.env;
-  const nodeEnv = env.NODE_ENV || 'development';
+  const nodeEnv = overrides.nodeEnv ?? env.NODE_ENV ?? 'development';
+  const isProduction = overrides.isProduction ?? nodeEnv === 'production';
   const defaultRoot = fs.existsSync(path.resolve(cwd, 'apps/web/dist'))
     ? cwd
     : path.resolve(cwd, '../..');
@@ -78,24 +124,50 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const diskBudgetGb = Number(env.DISK_BUDGET_GB || 50);
   const diskReserveGb = Number(env.DISK_RESERVE_GB || 5);
 
+  const rawJwtSecret = overrides.jwtSecret ?? env.JWT_SECRET;
+  const rawEncryptionKey = overrides.encryptionKey ?? env.ENCRYPTION_KEY;
+
+  let jwtSecret: string;
+  let encryptionKey: string;
+
+  if (isProduction) {
+    if (!rawJwtSecret || isInsecureProductionSecret(rawJwtSecret)) {
+      throw new Error(
+        '生产环境必须配置独立的强随机 JWT_SECRET（至少 32 位，禁止使用缺失值或公开占位默认值）',
+      );
+    }
+    if (!rawEncryptionKey || isInsecureProductionSecret(rawEncryptionKey)) {
+      throw new Error(
+        '生产环境必须配置独立的强随机 ENCRYPTION_KEY（至少 32 位，禁止使用缺失值或公开占位默认值）',
+      );
+    }
+    jwtSecret = rawJwtSecret.trim();
+    encryptionKey = rawEncryptionKey.trim();
+  } else {
+    jwtSecret = rawJwtSecret || DEV_JWT_SECRET;
+    encryptionKey = rawEncryptionKey || DEV_ENCRYPTION_KEY;
+  }
+
+  const initAdminPassword =
+    overrides.initAdminPassword ??
+    env.INIT_ADMIN_PASSWORD ??
+    (isProduction ? '' : DEV_INIT_ADMIN_PASSWORD);
+
   return {
     host: overrides.host ?? env.HOST ?? '0.0.0.0',
     port: overrides.port ?? Number(env.PORT || 3080),
     nodeEnv,
-    isProduction: nodeEnv === 'production',
+    isProduction,
     basePath: normalizeBasePath(overrides.basePath ?? env.BASE_PATH),
+    prototypeOrigin: normalizeOptionalOrigin(
+      overrides.prototypeOrigin !== undefined ? overrides.prototypeOrigin : env.PROTOTYPE_ORIGIN,
+    ),
     dataDir,
-    jwtSecret:
-      overrides.jwtSecret ??
-      env.JWT_SECRET ??
-      'pm-doc-hub-dev-jwt-secret-change-in-production-32chars',
-    encryptionKey:
-      overrides.encryptionKey ??
-      env.ENCRYPTION_KEY ??
-      'pm-doc-hub-dev-aes-secret-change-in-production-32chars',
+    jwtSecret,
+    encryptionKey,
     allowedOrigins: overrides.allowedOrigins ?? allowedOrigins,
     initAdminUsername: overrides.initAdminUsername ?? env.INIT_ADMIN_USERNAME ?? 'admin',
-    initAdminPassword: overrides.initAdminPassword ?? env.INIT_ADMIN_PASSWORD ?? 'Admin@123456',
+    initAdminPassword,
     initAdminDisplayName:
       overrides.initAdminDisplayName ?? env.INIT_ADMIN_DISPLAY_NAME ?? '系统管理员',
     defaultUserQuotaBytes:

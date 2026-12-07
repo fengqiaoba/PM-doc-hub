@@ -9,10 +9,12 @@ import type { AppConfig } from '../config.js';
 import type { AppDatabase } from '../db/index.js';
 import { projectRevisions, projects } from '../db/schema.js';
 import { decryptSecret, sha256Hex } from '../security/crypto.js';
-import { canViewProject, resolveAuthFromRequest } from '../security/guards.js';
+import { canViewProject, loadUserSummary, resolveAuthFromRequest } from '../security/guards.js';
 import {
   SHARE_COOKIE_PREFIX,
+  signPrototypeGrantToken,
   signShareUnlockToken,
+  verifyPrototypeGrantToken,
   verifyShareUnlockToken,
 } from '../security/jwt.js';
 import { recordProjectVisit } from '../services/project-service.js';
@@ -23,11 +25,63 @@ import {
   safeJoinWithin,
 } from '../storage/paths.js';
 
+export const PROTOTYPE_SANDBOX_CSP =
+  'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads';
+
 function streamStaticFile(reply: FastifyReply, fullPath: string, cacheControl: string) {
-  const contentType = mime.lookup(fullPath) || 'application/octet-stream';
+  const contentType = mime.contentType(path.basename(fullPath)) || 'application/octet-stream';
   reply.header('Content-Type', contentType);
   reply.header('Cache-Control', cacheControl);
+  reply.header('X-Content-Type-Options', 'nosniff');
   return reply.send(fs.createReadStream(fullPath));
+}
+
+function streamSandboxedPrototypeFile(
+  reply: FastifyReply,
+  fullPath: string,
+  cacheControl: string,
+) {
+  const contentType = mime.contentType(path.basename(fullPath)) || 'application/octet-stream';
+  reply.header('Content-Type', contentType);
+  reply.header('Cache-Control', cacheControl);
+  reply.header('Content-Security-Policy', PROTOTYPE_SANDBOX_CSP);
+  reply.header('Cross-Origin-Opener-Policy', 'same-origin');
+  reply.header('X-Content-Type-Options', 'nosniff');
+  reply.header('Referrer-Policy', 'no-referrer');
+  reply.header('Access-Control-Allow-Origin', '*');
+  reply.header('Vary', 'Origin');
+  return reply.send(fs.createReadStream(fullPath));
+}
+
+function encodeRelativePath(relPath: string): string {
+  return relPath
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+}
+
+function resolvePrototypeFilePath(
+  rootDir: string,
+  defaultEntry: string,
+  wildcardPath: string | undefined,
+): { fullPath: string; relPath: string } | null {
+  const trimmed = (wildcardPath || '').replace(/^\/+/, '');
+  const relPath = trimmed === '' ? defaultEntry : trimmed;
+  const fullPath = safeJoinWithin(rootDir, relPath);
+  if (!fullPath || !fs.existsSync(fullPath)) return null;
+  const stat = fs.statSync(fullPath);
+  if (stat.isFile()) {
+    return { fullPath, relPath };
+  }
+  if (stat.isDirectory()) {
+    const nestedRel = `${relPath.replace(/\/+$/, '')}/index.html`;
+    const nestedFull = safeJoinWithin(rootDir, nestedRel);
+    if (nestedFull && fs.existsSync(nestedFull) && fs.statSync(nestedFull).isFile()) {
+      return { fullPath: nestedFull, relPath: nestedRel };
+    }
+  }
+  return null;
 }
 
 function getVisitorKey(request: FastifyRequest, userId: string | null): string {
@@ -168,6 +222,106 @@ export function registerGatewayRoutes(
     return streamStaticFile(reply, previewPath, 'private, max-age=60');
   });
 
+  const buildIsolatedPrototypeUrl = (grantToken: string, relPath: string): string => {
+    const prefix = config.prototypeOrigin ? `${config.prototypeOrigin}${bp}` : bp;
+    return `${prefix}/_proto/${grantToken}/${encodeRelativePath(relPath)}`;
+  };
+
+  // ==================== Isolated Sandboxed Prototype Gateway (/_proto/:grantToken/*) ====================
+  const serveIsolatedPrototype = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    grantToken: string,
+    wildcardPath: string | undefined,
+  ) => {
+    const grant = await verifyPrototypeGrantToken(grantToken, config.jwtSecret);
+    if (!grant) {
+      return reply.code(403).send({ error: '原型访问凭证无效或已过期，请从原入口重新打开' });
+    }
+
+    const project = db.select().from(projects).where(eq(projects.id, grant.projectId)).get();
+    if (!project) {
+      return reply.code(404).send({ error: '项目不存在' });
+    }
+
+    let rootDir: string;
+    let defaultEntry: string;
+    const wantsHtml =
+      !wildcardPath ||
+      /\.html?$/i.test(wildcardPath) ||
+      (request.headers.accept || '').includes('text/html');
+
+    if (grant.kind === 'project') {
+      if (grant.userId) {
+        const user = loadUserSummary(db, grant.userId);
+        if (!user || user.status !== 'active' || !canViewProject(db, user, project)) {
+          return reply.code(403).send({ error: '无权查看该项目原型' });
+        }
+      } else if (project.visibility !== 'public') {
+        return wantsHtml
+          ? reply.redirect(`${bp}/login`)
+          : reply.code(403).send({ error: '无权查看该私有原型' });
+      }
+      rootDir = getProjectCurrentDir(config.dataDir, project.id);
+      defaultEntry = project.entryFile;
+    } else if (grant.kind === 'revision') {
+      const rev = db
+        .select()
+        .from(projectRevisions)
+        .where(eq(projectRevisions.id, grant.revisionId))
+        .get();
+      if (!rev || rev.projectId !== project.id) {
+        return reply.code(404).send({ error: '历史版本不存在' });
+      }
+      if (grant.userId) {
+        const user = loadUserSummary(db, grant.userId);
+        if (!user || user.status !== 'active' || !canViewProject(db, user, project)) {
+          return reply.code(403).send({ error: '无权查看历史版本原型' });
+        }
+      } else if (project.visibility !== 'public') {
+        return wantsHtml
+          ? reply.redirect(`${bp}/login`)
+          : reply.code(403).send({ error: '无权查看该历史版本原型' });
+      }
+      rootDir = getProjectRevisionDir(config.dataDir, project.id, rev.id);
+      defaultEntry = rev.entryFile;
+    } else {
+      const shareValid =
+        Boolean(project.shareEnabled) &&
+        !isShareExpired(project.shareExpiresAt) &&
+        project.shareCode === grant.shareCode &&
+        project.shareVersion === grant.shareVersion;
+      if (!shareValid) {
+        if (wantsHtml) {
+          return reply.redirect(`${bp}/share-gate/${grant.shareCode}`);
+        }
+        return reply.code(403).send({ error: '分享链接已失效、过期或密码已变更' });
+      }
+      rootDir = getProjectCurrentDir(config.dataDir, project.id);
+      defaultEntry = project.entryFile;
+    }
+
+    const resolved = resolvePrototypeFilePath(rootDir, defaultEntry, wildcardPath);
+    if (!resolved) {
+      return reply.code(404).send({ error: '原型资源文件不存在' });
+    }
+
+    return streamSandboxedPrototypeFile(reply, resolved.fullPath, 'private, no-store');
+  };
+
+  app.get(`${bp}/_proto/:grantToken`, async (request, reply) => {
+    const { grantToken } = request.params as { grantToken: string };
+    return serveIsolatedPrototype(request, reply, grantToken, undefined);
+  });
+
+  app.get(`${bp}/_proto/:grantToken/*`, async (request, reply) => {
+    const { grantToken, '*': wildcard } = request.params as {
+      grantToken: string;
+      '*': string;
+    };
+    return serveIsolatedPrototype(request, reply, grantToken, wildcard);
+  });
+
   // ==================== Authenticated Current Prototype Gateway (/p/:projectId/*) ====================
   const serveProjectPrototype = async (
     request: FastifyRequest,
@@ -188,13 +342,12 @@ export function registerGatewayRoutes(
 
     const rootDir = getProjectCurrentDir(config.dataDir, project.id);
     const isRootRequest = !wildcardPath || wildcardPath === '';
-    const relPath = isRootRequest ? project.entryFile : wildcardPath;
-    const fullPath = safeJoinWithin(rootDir, relPath);
-    if (!fullPath || !fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+    const resolved = resolvePrototypeFilePath(rootDir, project.entryFile, wildcardPath);
+    if (!resolved) {
       return reply.code(404).send({ error: '原型资源文件不存在' });
     }
 
-    if (isRootRequest || relPath === project.entryFile) {
+    if (isRootRequest || resolved.relPath === project.entryFile) {
       recordProjectVisit(
         db,
         project.id,
@@ -204,7 +357,13 @@ export function registerGatewayRoutes(
       );
     }
 
-    return streamStaticFile(reply, fullPath, 'no-cache');
+    const grantToken = await signPrototypeGrantToken(
+      { kind: 'project', projectId: project.id, userId: ctx?.user.id ?? null },
+      config.jwtSecret,
+    );
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    return reply.redirect(buildIsolatedPrototypeUrl(grantToken, resolved.relPath));
   };
 
   app.get(`${bp}/p/:projectId`, async (request, reply) => {
@@ -242,13 +401,12 @@ export function registerGatewayRoutes(
 
     const rootDir = getProjectRevisionDir(config.dataDir, project.id, rev.id);
     const isRootRequest = !wildcardPath || wildcardPath === '';
-    const relPath = isRootRequest ? rev.entryFile : wildcardPath;
-    const fullPath = safeJoinWithin(rootDir, relPath);
-    if (!fullPath || !fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+    const resolved = resolvePrototypeFilePath(rootDir, rev.entryFile, wildcardPath);
+    if (!resolved) {
       return reply.code(404).send({ error: '历史版本原型文件不存在' });
     }
 
-    if (isRootRequest || relPath === rev.entryFile) {
+    if (isRootRequest || resolved.relPath === rev.entryFile) {
       recordProjectVisit(
         db,
         project.id,
@@ -258,7 +416,18 @@ export function registerGatewayRoutes(
       );
     }
 
-    return streamStaticFile(reply, fullPath, 'private, max-age=3600');
+    const grantToken = await signPrototypeGrantToken(
+      {
+        kind: 'revision',
+        projectId: project.id,
+        revisionId: rev.id,
+        userId: ctx?.user.id ?? null,
+      },
+      config.jwtSecret,
+    );
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    return reply.redirect(buildIsolatedPrototypeUrl(grantToken, resolved.relPath));
   };
 
   app.get(`${bp}/r/:revisionId`, async (request, reply) => {
@@ -303,13 +472,12 @@ export function registerGatewayRoutes(
 
     const rootDir = getProjectCurrentDir(config.dataDir, project.id);
     const isRootRequest = !wildcardPath || wildcardPath === '';
-    const relPath = isRootRequest ? project.entryFile : wildcardPath;
-    const fullPath = safeJoinWithin(rootDir, relPath);
-    if (!fullPath || !fs.existsSync(fullPath) || !fs.statSync(fullPath).isFile()) {
+    const resolved = resolvePrototypeFilePath(rootDir, project.entryFile, wildcardPath);
+    if (!resolved) {
       return reply.code(404).send({ error: '原型资源文件不存在' });
     }
 
-    if (isRootRequest || relPath === project.entryFile) {
+    if (isRootRequest || resolved.relPath === project.entryFile) {
       recordProjectVisit(
         db,
         project.id,
@@ -319,7 +487,18 @@ export function registerGatewayRoutes(
       );
     }
 
-    return streamStaticFile(reply, fullPath, 'no-cache');
+    const grantToken = await signPrototypeGrantToken(
+      {
+        kind: 'share',
+        projectId: project.id,
+        shareCode: project.shareCode,
+        shareVersion: project.shareVersion,
+      },
+      config.jwtSecret,
+    );
+    reply.header('Cache-Control', 'no-store');
+    reply.header('Referrer-Policy', 'no-referrer');
+    return reply.redirect(buildIsolatedPrototypeUrl(grantToken, resolved.relPath));
   };
 
   app.get(`${bp}/s/:shareCode`, async (request, reply) => {
@@ -348,6 +527,9 @@ export function registerGatewayRoutes(
     html = html.replace('</head>', `${baseScript}</head>`);
     reply.header('Content-Type', 'text/html; charset=utf-8');
     reply.header('Cache-Control', 'no-cache');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Content-Security-Policy', "frame-ancestors 'none'");
     return reply.send(html);
   };
 

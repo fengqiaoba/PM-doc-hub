@@ -1,9 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { BookOpen, Check, ChevronDown, Copy, FileCode2 } from 'lucide-react';
 import type { DocumentKind, ProjectDocumentResponse } from '@pm-doc-hub/shared';
 import { apiGet } from '../lib/api';
 import { copyTextToClipboard } from '../lib/clipboard';
+import {
+  beginDocumentRequest,
+  buildDocumentRequestKey,
+  createInitialDocumentReaderState,
+  rejectDocumentRequest,
+  resolveDocumentRequest,
+  selectActiveDocument,
+  type DocumentReaderState,
+  type DocumentRequestTarget,
+} from '../lib/document-reader-state';
 import { extractMarkdownHeadings } from '../lib/markdown-utils';
 import { useTopnavHeader } from '../lib/topnav-context';
 import { MarkdownViewer } from '../components/MarkdownViewer';
@@ -225,32 +235,70 @@ export function DocumentReaderPage() {
   const revisionId = searchParams.get('revisionId') || '';
   const returnTo = searchParams.get('from') || `/projects/${id}/documents`;
 
-  const [doc, setDoc] = useState<ProjectDocumentResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const requestTarget = useMemo<DocumentRequestTarget>(
+    () => ({ projectId: id || '', kind: docKind, revisionId }),
+    [id, docKind, revisionId],
+  );
+  const requestKey = buildDocumentRequestKey(requestTarget);
+
+  const [readerState, setReaderState] = useState<DocumentReaderState>(() =>
+    createInitialDocumentReaderState(),
+  );
   const [viewMode, setViewMode] = useState<DocumentViewMode>('preview');
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  const loadDocument = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const qs = revisionId ? `?revisionId=${encodeURIComponent(revisionId)}` : '';
-      const res = await apiGet<ProjectDocumentResponse>(
-        `/api/projects/${id}/documents/${docKind}${qs}`,
-      );
-      setDoc(res);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '加载文档失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [id, docKind, revisionId, toast]);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
-    void loadDocument();
-  }, [loadDocument]);
+    if (!requestTarget.projectId) {
+      setReaderState({
+        requestId: ++requestSeqRef.current,
+        requestKey,
+        loading: false,
+        doc: null,
+        error: '缺少项目标识',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    const currentRequestId = ++requestSeqRef.current;
+
+    setReaderState((prev) => ({
+      ...beginDocumentRequest(prev, requestTarget),
+      requestId: currentRequestId,
+    }));
+
+    const qs = requestTarget.revisionId
+      ? `?revisionId=${encodeURIComponent(requestTarget.revisionId)}`
+      : '';
+
+    void apiGet<ProjectDocumentResponse>(
+      `/api/projects/${requestTarget.projectId}/documents/${requestTarget.kind}${qs}`,
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (controller.signal.aborted || requestSeqRef.current !== currentRequestId) return;
+        setReaderState((prev) => resolveDocumentRequest(prev, currentRequestId, requestTarget, res));
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || requestSeqRef.current !== currentRequestId) return;
+        const message = err instanceof Error ? err.message : '加载文档失败';
+        setReaderState((prev) =>
+          rejectDocumentRequest(prev, currentRequestId, requestTarget, message),
+        );
+        toast.error(message);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [requestTarget, requestKey, toast]);
+
+  const doc = selectActiveDocument(readerState, requestTarget);
+  const loading = readerState.loading || readerState.requestKey !== requestKey;
+  const loadError = readerState.requestKey === requestKey ? readerState.error : null;
 
   const headings = useMemo(
     () => (doc?.content ? extractMarkdownHeadings(doc.content) : []),
@@ -387,6 +435,8 @@ export function DocumentReaderPage() {
             ) : (
               <MarkdownSourceViewer content={doc.content} headings={headings} />
             )
+          ) : loadError ? (
+            <div className="py-20 text-center text-[13.5px] text-[#c4320a]">{loadError}</div>
           ) : (
             <div className="py-20 text-center text-[13.5px] text-[#9a948a]">未找到文档内容</div>
           )}

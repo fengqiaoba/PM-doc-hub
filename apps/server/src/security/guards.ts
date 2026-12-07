@@ -48,7 +48,7 @@ export function loadUserSummary(db: AppDatabase, userId: string): UserSummary | 
     })
     .from(users)
     .leftJoin(departments, eq(users.departmentId, departments.id))
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
     .get();
 
   if (!row) return null;

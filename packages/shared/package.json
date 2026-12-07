@@ -1,6 +1,6 @@
 {
   "name": "@pm-doc-hub/shared",
-  "version": "1.1.5",
+  "version": "1.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",

@@ -23,6 +23,7 @@ export const users = sqliteTable('users', {
   quotaBytes: integer('quota_bytes').notNull().default(500 * 1024 * 1024),
   mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
   lastLoginAt: text('last_login_at'),
+  deletedAt: text('deleted_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

@@ -18,6 +18,7 @@ import {
   type CategoryTreeOption,
   type FlattenedCategoryOption,
 } from '../lib/category-tree';
+import { filterPathOptions } from '../lib/path-tree';
 import { OverflowTooltip, OverflowTooltipRegion } from './OverflowTooltip';
 
 interface CategoryPathSelectProps {
@@ -31,29 +32,7 @@ export function filterCategoryOptions(
   flatOptions: FlattenedCategoryOption[],
   rawQuery: string,
 ): FlattenedCategoryOption[] {
-  const trimmed = rawQuery.trim().toLowerCase();
-  if (!trimmed) return flatOptions;
-
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-  const scored: Array<{ opt: FlattenedCategoryOption; rank: number; index: number }> = [];
-
-  flatOptions.forEach((opt, index) => {
-    const nameLower = opt.name.toLowerCase();
-    const pathLower = opt.path.toLowerCase();
-    const matched = tokens.every((tok) => nameLower.includes(tok) || pathLower.includes(tok));
-    if (!matched) return;
-
-    // Prioritize exact name > right-fuzzy (prefix) match > name substring > full path match
-    let rank = 3;
-    if (nameLower === trimmed) rank = 0;
-    else if (nameLower.startsWith(trimmed)) rank = 1;
-    else if (nameLower.includes(trimmed)) rank = 2;
-
-    scored.push({ opt, rank, index });
-  });
-
-  scored.sort((a, b) => a.rank - b.rank || a.index - b.index);
-  return scored.map((s) => s.opt);
+  return filterPathOptions(flatOptions, rawQuery);
 }
 
 function renderHighlightedText(text: string, rawQuery: string): React.ReactNode {

@@ -18,6 +18,25 @@ export interface CaptchaTokenPayload {
   digest: string;
 }
 
+export type PrototypeGrantPayload =
+  | {
+      kind: 'project';
+      projectId: string;
+      userId: string | null;
+    }
+  | {
+      kind: 'revision';
+      projectId: string;
+      revisionId: string;
+      userId: string | null;
+    }
+  | {
+      kind: 'share';
+      projectId: string;
+      shareCode: string;
+      shareVersion: number;
+    };
+
 function secretKey(secret: string): Uint8Array {
   return new TextEncoder().encode(secret);
 }
@@ -99,6 +118,61 @@ export async function verifyCaptchaToken(
     const { payload } = await jwtVerify(token, secretKey(secret));
     if (typeof payload.digest !== 'string') return null;
     return { digest: payload.digest };
+  } catch {
+    return null;
+  }
+}
+
+export async function signPrototypeGrantToken(
+  payload: PrototypeGrantPayload,
+  secret: string,
+  expiresIn = '2h',
+): Promise<string> {
+  return new SignJWT({
+    purpose: 'prototype_grant',
+    ...payload,
+  })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime(expiresIn)
+    .sign(secretKey(secret));
+}
+
+export async function verifyPrototypeGrantToken(
+  token: string,
+  secret: string,
+): Promise<PrototypeGrantPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, secretKey(secret));
+    if (payload.purpose !== 'prototype_grant') return null;
+    if (typeof payload.projectId !== 'string') return null;
+
+    if (payload.kind === 'project') {
+      const userId = typeof payload.userId === 'string' ? payload.userId : null;
+      return { kind: 'project', projectId: payload.projectId, userId };
+    }
+    if (payload.kind === 'revision') {
+      if (typeof payload.revisionId !== 'string') return null;
+      const userId = typeof payload.userId === 'string' ? payload.userId : null;
+      return {
+        kind: 'revision',
+        projectId: payload.projectId,
+        revisionId: payload.revisionId,
+        userId,
+      };
+    }
+    if (payload.kind === 'share') {
+      if (typeof payload.shareCode !== 'string' || typeof payload.shareVersion !== 'number') {
+        return null;
+      }
+      return {
+        kind: 'share',
+        projectId: payload.projectId,
+        shareCode: payload.shareCode,
+        shareVersion: payload.shareVersion,
+      };
+    }
+    return null;
   } catch {
     return null;
   }

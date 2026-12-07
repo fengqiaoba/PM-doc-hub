@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
 import { createExtractorFromData } from 'node-unrar-js';
+import { MAX_PROTOTYPE_UPLOAD_BYTES } from '@pm-doc-hub/shared';
 import { safeJoinWithin, sanitizeRelativePath } from './paths.js';
 
 export interface VirtualFile {
@@ -15,7 +17,27 @@ export interface ExtractResult {
   totalBytes: number;
 }
 
+export interface ArchiveExtractionLimits {
+  maxEntries: number;
+  maxFileBytes: number;
+  maxTotalBytes: number;
+}
+
+export const DEFAULT_ARCHIVE_LIMITS: ArchiveExtractionLimits = {
+  maxEntries: 3000,
+  maxFileBytes: 50 * 1024 * 1024, // 50 MB per archive entry
+  maxTotalBytes: MAX_PROTOTYPE_UPLOAD_BYTES, // 200 MB total uncompressed
+};
+
 const IGNORED_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
+
+function resolveLimits(overrides?: Partial<ArchiveExtractionLimits>): ArchiveExtractionLimits {
+  return {
+    maxEntries: overrides?.maxEntries ?? DEFAULT_ARCHIVE_LIMITS.maxEntries,
+    maxFileBytes: overrides?.maxFileBytes ?? DEFAULT_ARCHIVE_LIMITS.maxFileBytes,
+    maxTotalBytes: overrides?.maxTotalBytes ?? DEFAULT_ARCHIVE_LIMITS.maxTotalBytes,
+  };
+}
 
 function shouldIgnoreEntry(relPath: string): boolean {
   const segments = relPath.split('/');
@@ -25,6 +47,11 @@ function shouldIgnoreEntry(relPath: string): boolean {
     if (seg.startsWith('._')) return true;
   }
   return false;
+}
+
+function isZipSymlink(attr: number): boolean {
+  const unixMode = (attr >>> 16) & 0o170000;
+  return unixMode === 0o120000;
 }
 
 function stripSingleRootDirectory(files: VirtualFile[]): VirtualFile[] {
@@ -98,10 +125,15 @@ export function detectEntryHtml(relativePaths: string[]): string | null {
 export async function extractFilesFromArchiveBuffer(
   fileName: string,
   buffer: Buffer,
+  limitOverrides?: Partial<ArchiveExtractionLimits>,
 ): Promise<VirtualFile[]> {
+  const limits = resolveLimits(limitOverrides);
   const ext = path.extname(fileName).toLowerCase();
 
   if (ext === '.html' || ext === '.htm') {
+    if (buffer.length > limits.maxTotalBytes) {
+      throw new Error(`单文件 HTML 体积超出上限 (${limits.maxTotalBytes} bytes)`);
+    }
     const base = path.basename(fileName);
     const clean = sanitizeRelativePath(base) ?? 'index.html';
     return [{ relativePath: clean, data: buffer }];
@@ -110,18 +142,58 @@ export async function extractFilesFromArchiveBuffer(
   if (ext === '.zip') {
     const zip = new AdmZip(buffer);
     const entries = zip.getEntries();
+    if (entries.length > limits.maxEntries) {
+      throw new Error(`ZIP 压缩包条目数超出上限（最多 ${limits.maxEntries} 项）`);
+    }
+
     const files: VirtualFile[] = [];
+    const seenPaths = new Set<string>();
+    let totalBytes = 0;
+
     for (const entry of entries) {
       if (entry.isDirectory) continue;
+
+      if (isZipSymlink(entry.header.attr)) {
+        throw new Error(`压缩包不允许包含符号链接: ${entry.entryName}`);
+      }
+
       const rawName = entry.rawEntryName?.toString('utf8') || entry.entryName;
       const clean = sanitizeRelativePath(rawName);
       if (!clean) {
         throw new Error(`压缩包包含不安全的路径: ${rawName}`);
       }
       if (shouldIgnoreEntry(clean)) continue;
+
+      const normalizedKey = clean.toLowerCase();
+      if (seenPaths.has(normalizedKey)) {
+        throw new Error(`压缩包包含重复文件路径: ${clean}`);
+      }
+      seenPaths.add(normalizedKey);
+
+      if (files.length >= limits.maxEntries) {
+        throw new Error(`ZIP 压缩包有效文件数超出上限（最多 ${limits.maxEntries} 个）`);
+      }
+
+      const declaredSize = Number(entry.header.size || 0);
+      if (declaredSize > limits.maxFileBytes) {
+        throw new Error(`压缩包内单文件超出体积上限: ${clean}`);
+      }
+      if (totalBytes + declaredSize > limits.maxTotalBytes) {
+        throw new Error('压缩包解压后总体积超出上限');
+      }
+
+      const data = entry.getData();
+      if (data.length > limits.maxFileBytes) {
+        throw new Error(`压缩包内单文件解压后超出体积上限: ${clean}`);
+      }
+      totalBytes += data.length;
+      if (totalBytes > limits.maxTotalBytes) {
+        throw new Error('压缩包解压后总体积超出上限');
+      }
+
       files.push({
         relativePath: clean,
-        data: entry.getData(),
+        data,
       });
     }
     return files;
@@ -130,8 +202,55 @@ export async function extractFilesFromArchiveBuffer(
   if (ext === '.rar') {
     const arrayBuffer = Uint8Array.from(buffer).buffer;
     const extractor = await createExtractorFromData({ data: arrayBuffer });
-    const extracted = extractor.extract();
+    const listResult = extractor.getFileList();
+
+    let scannedCount = 0;
+    let declaredTotal = 0;
+    const seenPaths = new Set<string>();
+    const rawNamesToExtract: string[] = [];
+
+    for (const header of listResult.fileHeaders) {
+      scannedCount += 1;
+      if (scannedCount > limits.maxEntries) {
+        throw new Error(`RAR 压缩包条目数超出上限（最多 ${limits.maxEntries} 项）`);
+      }
+      if (header.flags.directory) continue;
+      if (header.flags.encrypted) {
+        throw new Error('不支持加密的 RAR 压缩包，请先解密后上传');
+      }
+
+      const clean = sanitizeRelativePath(header.name);
+      if (!clean) {
+        throw new Error(`RAR 压缩包包含不安全的路径: ${header.name}`);
+      }
+      if (shouldIgnoreEntry(clean)) continue;
+
+      const normalizedKey = clean.toLowerCase();
+      if (seenPaths.has(normalizedKey)) {
+        throw new Error(`RAR 压缩包包含重复文件路径: ${clean}`);
+      }
+      seenPaths.add(normalizedKey);
+
+      const declaredSize = Number(header.unpSize || 0);
+      if (declaredSize > limits.maxFileBytes) {
+        throw new Error(`RAR 压缩包内单文件超出体积上限: ${clean}`);
+      }
+      declaredTotal += declaredSize;
+      if (declaredTotal > limits.maxTotalBytes) {
+        throw new Error('RAR 压缩包解压后总体积超出上限');
+      }
+
+      rawNamesToExtract.push(header.name);
+    }
+
+    if (rawNamesToExtract.length === 0) {
+      return [];
+    }
+
+    const extracted = extractor.extract({ files: rawNamesToExtract });
     const files: VirtualFile[] = [];
+    let actualTotal = 0;
+
     for (const item of extracted.files) {
       if (item.fileHeader.flags.directory) continue;
       const clean = sanitizeRelativePath(item.fileHeader.name);
@@ -140,9 +259,19 @@ export async function extractFilesFromArchiveBuffer(
       }
       if (shouldIgnoreEntry(clean)) continue;
       if (!item.extraction) continue;
+
+      const buf = Buffer.from(item.extraction);
+      if (buf.length > limits.maxFileBytes) {
+        throw new Error(`RAR 压缩包内单文件解压后超出体积上限: ${clean}`);
+      }
+      actualTotal += buf.length;
+      if (actualTotal > limits.maxTotalBytes) {
+        throw new Error('RAR 压缩包解压后总体积超出上限');
+      }
+
       files.push({
         relativePath: clean,
-        data: Buffer.from(item.extraction),
+        data: buf,
       });
     }
     return files;
@@ -153,14 +282,38 @@ export async function extractFilesFromArchiveBuffer(
 
 export function prepareVirtualFilesFromFolderUpload(
   entries: Array<{ relativePath: string; buffer: Buffer }>,
+  limitOverrides?: Partial<ArchiveExtractionLimits>,
 ): VirtualFile[] {
+  const limits = resolveLimits(limitOverrides);
+  if (entries.length > limits.maxEntries) {
+    throw new Error(`上传文件夹文件数量超出上限（最多 ${limits.maxEntries} 个）`);
+  }
+
   const files: VirtualFile[] = [];
+  const seenPaths = new Set<string>();
+  let totalBytes = 0;
+
   for (const item of entries) {
     const clean = sanitizeRelativePath(item.relativePath);
     if (!clean) {
       throw new Error(`上传文件包含不安全的路径: ${item.relativePath}`);
     }
     if (shouldIgnoreEntry(clean)) continue;
+
+    const normalizedKey = clean.toLowerCase();
+    if (seenPaths.has(normalizedKey)) {
+      throw new Error(`上传文件夹包含重复文件路径: ${clean}`);
+    }
+    seenPaths.add(normalizedKey);
+
+    if (item.buffer.length > limits.maxFileBytes) {
+      throw new Error(`上传单文件超出体积上限: ${clean}`);
+    }
+    totalBytes += item.buffer.length;
+    if (totalBytes > limits.maxTotalBytes) {
+      throw new Error('上传文件夹总体积超出上限');
+    }
+
     files.push({
       relativePath: clean,
       data: item.buffer,
@@ -169,7 +322,10 @@ export function prepareVirtualFilesFromFolderUpload(
   return files;
 }
 
-export function writePrototypeFilesToDir(rawFiles: VirtualFile[], targetDir: string): ExtractResult {
+export function stagePrototypeFilesToDir(
+  rawFiles: VirtualFile[],
+  stagingDir: string,
+): ExtractResult {
   const cleaned = stripSingleRootDirectory(rawFiles);
   if (cleaned.length === 0) {
     throw new Error('上传内容中未发现有效文件');
@@ -180,25 +336,71 @@ export function writePrototypeFilesToDir(rawFiles: VirtualFile[], targetDir: str
     throw new Error('原型中未找到可访问的 HTML 入口文件（如 index.html 或 preview.html）');
   }
 
-  fs.rmSync(targetDir, { recursive: true, force: true });
-  fs.mkdirSync(targetDir, { recursive: true });
+  fs.rmSync(stagingDir, { recursive: true, force: true });
+  fs.mkdirSync(stagingDir, { recursive: true });
 
-  let totalBytes = 0;
-  for (const file of cleaned) {
-    const dest = safeJoinWithin(targetDir, file.relativePath);
-    if (!dest) {
-      throw new Error(`检测到非法路径: ${file.relativePath}`);
+  try {
+    let totalBytes = 0;
+    for (const file of cleaned) {
+      const dest = safeJoinWithin(stagingDir, file.relativePath);
+      if (!dest) {
+        throw new Error(`检测到非法路径: ${file.relativePath}`);
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, file.data);
+      totalBytes += file.data.length;
     }
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, file.data);
-    totalBytes += file.data.length;
+
+    const entryFull = safeJoinWithin(stagingDir, entryFile);
+    if (!entryFull || !fs.existsSync(entryFull) || !fs.statSync(entryFull).isFile()) {
+      throw new Error(`原型入口文件校验失败: ${entryFile}`);
+    }
+
+    return {
+      entryFile,
+      fileCount: cleaned.length,
+      totalBytes,
+    };
+  } catch (err) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    throw err;
+  }
+}
+
+export function writePrototypeFilesToDir(rawFiles: VirtualFile[], targetDir: string): ExtractResult {
+  const parentDir = path.dirname(targetDir);
+  const baseName = path.basename(targetDir);
+  const token = crypto.randomBytes(6).toString('hex');
+  const stagingDir = path.join(parentDir, `.${baseName}.staging-${token}`);
+  const backupDir = path.join(parentDir, `.${baseName}.backup-${token}`);
+
+  fs.mkdirSync(parentDir, { recursive: true });
+  const result = stagePrototypeFilesToDir(rawFiles, stagingDir);
+
+  let movedOldToBackup = false;
+  try {
+    if (fs.existsSync(targetDir)) {
+      fs.renameSync(targetDir, backupDir);
+      movedOldToBackup = true;
+    }
+    fs.renameSync(stagingDir, targetDir);
+  } catch (err) {
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    if (movedOldToBackup && fs.existsSync(backupDir) && !fs.existsSync(targetDir)) {
+      try {
+        fs.renameSync(backupDir, targetDir);
+      } catch {
+        // best-effort rollback
+      }
+    }
+    throw err;
   }
 
-  return {
-    entryFile,
-    fileCount: cleaned.length,
-    totalBytes,
-  };
+  if (movedOldToBackup) {
+    fs.rmSync(backupDir, { recursive: true, force: true });
+  }
+
+  return result;
 }
 
 export function createZipBufferFromDir(

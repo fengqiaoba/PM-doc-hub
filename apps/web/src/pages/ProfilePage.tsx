@@ -9,7 +9,7 @@ import {
 } from '@pm-doc-hub/shared';
 import { apiDelete, apiGet, apiPatch, apiPost, withBasePath } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { syncRememberedPassword } from '../lib/remembered-credentials';
+import { purgeLegacyRememberedCredentials } from '../lib/remembered-credentials';
 import { useToast } from '../components/Toast';
 
 export function ProfilePage() {
@@ -72,7 +72,7 @@ export function ProfilePage() {
     setSavingPwd(true);
     try {
       await apiPost('/api/auth/change-password', { currentPassword, newPassword });
-      syncRememberedPassword(user.username, newPassword);
+      purgeLegacyRememberedCredentials();
       setCurrentPassword('');
       setNewPassword('');
       toast.success('密码修改成功');
@@ -199,6 +199,7 @@ export function ProfilePage() {
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 className="input-paper w-full"
@@ -210,6 +211,7 @@ export function ProfilePage() {
                 type="password"
                 required
                 minLength={8}
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="至少 8 位字符"

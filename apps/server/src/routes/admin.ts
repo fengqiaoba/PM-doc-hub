@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
-import { and, desc, eq, gte, isNull, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import {
   adminCreateUserSchema,
   adminResetPasswordSchema,
   adminUpdateUserSchema,
+  collectDescendantIds,
   computeSiblingReorder,
   createCategorySchema,
   createDepartmentSchema,
@@ -30,11 +31,17 @@ import {
   loginLogs,
   projectVisits,
   projects,
+  syncTokens,
   userDepartmentScopes,
   users,
 } from '../db/schema.js';
 import { generateInviteCode } from '../security/crypto.js';
-import { loadUserSummary, requireAuth, requireRoles } from '../security/guards.js';
+import {
+  getManageableDepartmentIds,
+  loadUserSummary,
+  requireAuth,
+  requireRoles,
+} from '../security/guards.js';
 import { hashPassword } from '../security/password.js';
 import { getStorageOverview } from '../storage/disk.js';
 
@@ -204,9 +211,12 @@ export function registerAdminRoutes(
     if (!ctx || !requireRoles(ctx, reply, ['super_admin', 'dept_admin'])) return;
 
     const allDepts = db.select().from(departments).all();
+    const manageable = getManageableDepartmentIds(db, ctx.user);
+
     const userCounts = db
       .select({ departmentId: users.departmentId, count: sql<number>`COUNT(*)` })
       .from(users)
+      .where(isNull(users.deletedAt))
       .groupBy(users.departmentId)
       .all();
     const projectCounts = db
@@ -217,17 +227,51 @@ export function registerAdminRoutes(
 
     const uMap = new Map<string, number>();
     const pMap = new Map<string, number>();
-    for (const r of userCounts) if (r.departmentId) uMap.set(r.departmentId, Number(r.count));
-    for (const r of projectCounts) if (r.departmentId) pMap.set(r.departmentId, Number(r.count));
+    let totalUsers = 0;
+    let unassignedUsers = 0;
+    for (const r of userCounts) {
+      const count = Number(r.count);
+      if (r.departmentId) {
+        if (manageable === 'all' || manageable.has(r.departmentId)) {
+          uMap.set(r.departmentId, count);
+          totalUsers += count;
+        }
+      } else if (manageable === 'all') {
+        unassignedUsers += count;
+        totalUsers += count;
+      }
+    }
+
+    let totalProjects = 0;
+    let unassignedProjects = 0;
+    for (const r of projectCounts) {
+      const count = Number(r.count);
+      if (r.departmentId) {
+        if (manageable === 'all' || manageable.has(r.departmentId)) {
+          pMap.set(r.departmentId, count);
+          totalProjects += count;
+        }
+      } else if (manageable === 'all') {
+        unassignedProjects += count;
+        totalProjects += count;
+      }
+    }
+
+    const visibleDepts =
+      manageable === 'all' ? allDepts : allDepts.filter((d) => manageable.has(d.id));
 
     return {
-      items: allDepts
+      items: visibleDepts
         .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'zh-CN'))
         .map((d) => ({
           ...d,
           userCount: uMap.get(d.id) ?? 0,
           projectCount: pMap.get(d.id) ?? 0,
         })),
+      totalUsers,
+      unassignedUsers,
+      totalProjects,
+      unassignedProjects,
     };
   });
 
@@ -365,10 +409,34 @@ export function registerAdminRoutes(
     if (!ctx || !requireRoles(ctx, reply, ['super_admin', 'dept_admin'])) return;
 
     const q = request.query as { departmentId?: string; search?: string };
-    const conditions = [];
-    if (q.departmentId && q.departmentId !== 'all') {
-      conditions.push(eq(users.departmentId, q.departmentId));
+    const manageable = getManageableDepartmentIds(db, ctx.user);
+    const conditions = [isNull(users.deletedAt)];
+
+    if (q.departmentId === 'unassigned') {
+      if (manageable !== 'all') {
+        return { items: [] };
+      }
+      conditions.push(isNull(users.departmentId));
+    } else if (q.departmentId && q.departmentId !== 'all') {
+      const allDepts = db
+        .select({ id: departments.id, parentId: departments.parentId })
+        .from(departments)
+        .all();
+      const branch = collectDescendantIds(allDepts, q.departmentId, true);
+      const allowedBranch =
+        manageable === 'all' ? branch : branch.filter((id) => manageable.has(id));
+      if (allowedBranch.length === 0) {
+        return { items: [] };
+      }
+      conditions.push(inArray(users.departmentId, allowedBranch));
+    } else if (manageable !== 'all') {
+      const scopeIds = [...manageable];
+      if (scopeIds.length === 0) {
+        return { items: [] };
+      }
+      conditions.push(inArray(users.departmentId, scopeIds));
     }
+
     if (q.search?.trim()) {
       const pat = `%${q.search.trim()}%`;
       conditions.push(or(like(users.username, pat), like(users.displayName, pat))!);
@@ -447,7 +515,11 @@ export function registerAdminRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '参数无效' });
     }
 
-    const existing = db.select().from(users).where(eq(users.id, id)).get();
+    const existing = db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
+      .get();
     if (!existing) return reply.code(404).send({ error: '用户不存在' });
 
     if (id === ctx.user.id && parsed.data.status === 'disabled') {
@@ -497,7 +569,11 @@ export function registerAdminRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message || '参数无效' });
     }
 
-    const existing = db.select().from(users).where(eq(users.id, id)).get();
+    const existing = db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
+      .get();
     if (!existing) return reply.code(404).send({ error: '用户不存在' });
 
     const passwordHash = await hashPassword(parsed.data.newPassword);
@@ -509,6 +585,45 @@ export function registerAdminRoutes(
       })
       .where(eq(users.id, id))
       .run();
+
+    return { ok: true };
+  });
+
+  app.delete(`${prefix}/users/:id`, async (request, reply) => {
+    const ctx = await requireAuth(request, reply, db, config);
+    if (!ctx || !requireRoles(ctx, reply, ['super_admin'])) return;
+
+    const { id } = request.params as { id: string };
+    if (id === ctx.user.id) {
+      return reply.code(400).send({ error: '不能删除当前登录的管理员账号' });
+    }
+
+    const existing = db
+      .select()
+      .from(users)
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
+      .get();
+    if (!existing) return reply.code(404).send({ error: '用户不存在' });
+
+    const now = new Date().toISOString();
+    const archivedUsername = `${existing.username}__deleted_${id.slice(0, 8)}`;
+
+    db.update(users)
+      .set({
+        username: archivedUsername,
+        status: 'disabled',
+        deletedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(users.id, id))
+      .run();
+
+    db.update(syncTokens)
+      .set({ revokedAt: now })
+      .where(and(eq(syncTokens.userId, id), isNull(syncTokens.revokedAt)))
+      .run();
+
+    db.delete(userDepartmentScopes).where(eq(userDepartmentScopes.userId, id)).run();
 
     return { ok: true };
   });
@@ -670,6 +785,7 @@ export function registerAdminRoutes(
         activeCount: sql<number>`SUM(CASE WHEN ${users.status} = 'active' THEN 1 ELSE 0 END)`,
       })
       .from(users)
+      .where(isNull(users.deletedAt))
       .get();
 
     const d30 = new Date(Date.now() - 30 * 86400_000);

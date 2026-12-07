@@ -36,7 +36,7 @@ import {
   updateProjectWithNewRevision,
 } from '../services/project-service.js';
 import { createZipBufferFromDir } from '../storage/archive.js';
-import { getProjectCurrentDir, getProjectRevisionDir } from '../storage/paths.js';
+import { getProjectCurrentDir, getProjectRevisionDir, safeJoinWithin } from '../storage/paths.js';
 
 export function registerProjectRoutes(
   app: FastifyInstance,
@@ -728,10 +728,18 @@ export function registerProjectRoutes(
     }
 
     const revDir = getProjectRevisionDir(config.dataDir, id, revisionId);
-    const sourceDir = fs.existsSync(revDir) ? revDir : getProjectCurrentDir(config.dataDir, id);
-    if (!fs.existsSync(sourceDir)) {
-      return reply.code(404).send({ error: '原型快照文件不存在' });
+    const entryPath = safeJoinWithin(revDir, rev.entryFile);
+    if (
+      !rev.hasPrototypeSnapshot ||
+      !fs.existsSync(revDir) ||
+      !fs.statSync(revDir).isDirectory() ||
+      !entryPath ||
+      !fs.existsSync(entryPath) ||
+      !fs.statSync(entryPath).isFile()
+    ) {
+      return reply.code(404).send({ error: '该历史版本的原型快照文件已缺失，无法下载' });
     }
+    const sourceDir = revDir;
 
     const entries = fs.readdirSync(sourceDir, { withFileTypes: true });
     if (entries.length === 1 && entries[0]!.isFile() && /\.html?$/i.test(entries[0]!.name)) {

@@ -18,6 +18,7 @@ export interface GlobalSyncConfig {
 export interface ProjectTargetState {
   projectId: string;
   prototypeHash: string;
+  prototypeFiles?: string[];
   requirementsHash: string | null;
   iterationHash: string | null;
   groupPath: string[];

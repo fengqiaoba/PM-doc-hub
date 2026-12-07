@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Pencil, Plus, Search, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Search, Trash2, UserCheck, UserX } from 'lucide-react';
 import {
   ROLE_LABELS,
   formatBytes,
@@ -21,6 +21,8 @@ export function AdminOrganizationPage() {
   const isSuperAdmin = currentUser?.role === 'super_admin';
 
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [totalUsers, setTotalUsers] = useState(0);
+  const [unassignedUsers, setUnassignedUsers] = useState(0);
   const [usersList, setUsersList] = useState<UserSummary[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState('all');
   const [search, setSearch] = useState('');
@@ -48,6 +50,8 @@ export function AdminOrganizationPage() {
 
   const [resetPwdUser, setResetPwdUser] = useState<UserSummary | null>(null);
   const [tempPassword, setTempPassword] = useState('');
+  const [deletingUser, setDeletingUser] = useState<UserSummary | null>(null);
+  const [deletingSubmitting, setDeletingSubmitting] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -57,10 +61,16 @@ export function AdminOrganizationPage() {
       if (search.trim()) qs.set('search', search.trim());
 
       const [deptRes, userRes] = await Promise.all([
-        apiGet<{ items: DepartmentItem[] }>('/api/admin/departments'),
+        apiGet<{
+          items: DepartmentItem[];
+          totalUsers?: number;
+          unassignedUsers?: number;
+        }>('/api/admin/departments'),
         apiGet<{ items: UserSummary[] }>(`/api/admin/users?${qs.toString()}`),
       ]);
       setDepartments(deptRes.items);
+      setTotalUsers(deptRes.totalUsers ?? userRes.items.length);
+      setUnassignedUsers(deptRes.unassignedUsers ?? 0);
       setUsersList(userRes.items);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '加载组织数据失败');
@@ -103,7 +113,13 @@ export function AdminOrganizationPage() {
     setUEmail('');
     setUPassword('Temp@123456');
     setURole('member');
-    setUDeptId(selectedDeptId !== 'all' ? selectedDeptId : departments[0]?.id || '');
+    setUDeptId(
+      selectedDeptId === 'unassigned'
+        ? ''
+        : selectedDeptId !== 'all'
+          ? selectedDeptId
+          : departments[0]?.id || '',
+    );
     setUManagedDeptIds([]);
     setUQuotaMb(500);
     setUMustChangePwd(true);
@@ -156,6 +172,13 @@ export function AdminOrganizationPage() {
     }
   };
 
+  const activeTitle =
+    selectedDeptId === 'all'
+      ? '部门人员'
+      : selectedDeptId === 'unassigned'
+        ? '未分配部门'
+        : departments.find((d) => d.id === selectedDeptId)?.name ?? '部门人员';
+
   return (
     <section className="h-full min-h-0 paper-card grid grid-cols-1 md:grid-cols-[232px_minmax(0,1fr)] overflow-hidden">
       <aside className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1]">
@@ -164,6 +187,9 @@ export function AdminOrganizationPage() {
           selectedId={selectedDeptId}
           onSelect={setSelectedDeptId}
           countMode="users"
+          totalCount={totalUsers}
+          unassignedCount={unassignedUsers}
+          unassignedLabel="未分配部门"
           editable={isSuperAdmin}
           onCreate={(parentId) => setDeptModal({ open: true, mode: 'create', parentId, name: '' })}
           onRename={(dept) =>
@@ -191,9 +217,11 @@ export function AdminOrganizationPage() {
 
       <div className="flex flex-col min-w-0 min-h-0 bg-white">
         <header className="min-h-[56px] shrink-0 px-5 border-b border-[#ece9e1] flex flex-wrap items-center justify-between gap-3 py-2">
-          <div className="flex items-center gap-2">
-            <h1 className="text-[16px] font-semibold text-[#1c1917]">部门人员</h1>
-            <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-2 rounded-full bg-[#efede8] text-[#57534e] text-[12px] font-medium tabular-nums">
+          <div className="flex items-center gap-2 min-w-0">
+            <OverflowTooltip as="h1" className="text-[16px] font-semibold text-[#1c1917] truncate">
+              {activeTitle}
+            </OverflowTooltip>
+            <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-2 rounded-full bg-[#efede8] text-[#57534e] text-[12px] font-medium tabular-nums shrink-0">
               {usersList.length}
             </span>
           </div>
@@ -297,27 +325,37 @@ export function AdminOrganizationPage() {
                             <KeyRound className="w-3.5 h-3.5" />
                           </button>
                           {u.id !== currentUser?.id && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const nextStatus = u.status === 'active' ? 'disabled' : 'active';
-                                await apiPatch(`/api/admin/users/${u.id}`, { status: nextStatus });
-                                toast.success(nextStatus === 'active' ? '账号已启用' : '账号已停用');
-                                await loadData();
-                              }}
-                              className={`w-7 h-7 rounded-[7px] inline-flex items-center justify-center cursor-pointer ${
-                                u.status === 'active'
-                                  ? 'text-[#c4320a] hover:bg-[#fee2e2]'
-                                  : 'text-[#0f766e] hover:bg-[rgba(15,118,110,0.09)]'
-                              }`}
-                              title={u.status === 'active' ? '停用账号' : '启用账号'}
-                            >
-                              {u.status === 'active' ? (
-                                <UserX className="w-3.5 h-3.5" />
-                              ) : (
-                                <UserCheck className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const nextStatus = u.status === 'active' ? 'disabled' : 'active';
+                                  await apiPatch(`/api/admin/users/${u.id}`, { status: nextStatus });
+                                  toast.success(nextStatus === 'active' ? '账号已启用' : '账号已停用');
+                                  await loadData();
+                                }}
+                                className={`w-7 h-7 rounded-[7px] inline-flex items-center justify-center cursor-pointer ${
+                                  u.status === 'active'
+                                    ? 'text-[#b45309] hover:bg-[#fef3c7]'
+                                    : 'text-[#0f766e] hover:bg-[rgba(15,118,110,0.09)]'
+                                }`}
+                                title={u.status === 'active' ? '停用账号' : '启用账号'}
+                              >
+                                {u.status === 'active' ? (
+                                  <UserX className="w-3.5 h-3.5" />
+                                ) : (
+                                  <UserCheck className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingUser(u)}
+                                className="w-7 h-7 rounded-[7px] inline-flex items-center justify-center text-[#c4320a] hover:bg-[#fee2e2] cursor-pointer"
+                                title="删除账号"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
                         </td>
                       )}
@@ -539,6 +577,58 @@ export function AdminOrganizationPage() {
             className="input-paper w-full font-mono"
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(deletingUser)}
+        onClose={() => {
+          if (!deletingSubmitting) setDeletingUser(null);
+        }}
+        title="删除成员账号"
+        subtitle={deletingUser ? `${deletingUser.displayName}（@${deletingUser.username}）` : ''}
+        size="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={deletingSubmitting}
+              onClick={() => setDeletingUser(null)}
+              className="btn-paper"
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={deletingSubmitting}
+              onClick={async () => {
+                if (!deletingUser) return;
+                setDeletingSubmitting(true);
+                try {
+                  await apiDelete(`/api/admin/users/${deletingUser.id}`);
+                  toast.success('成员账号已删除');
+                  setDeletingUser(null);
+                  await loadData();
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : '删除失败');
+                } finally {
+                  setDeletingSubmitting(false);
+                }
+              }}
+              className="h-[34px] px-3.5 rounded-[9px] bg-[#c4320a] hover:bg-[#a62a08] disabled:opacity-50 text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {deletingSubmitting ? '删除中...' : '确认删除'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-[13px] text-[#57534e]">
+          <p className="text-[#1c1917]">
+            确定要删除成员「<span className="font-semibold">{deletingUser?.displayName}</span>」吗？
+          </p>
+          <p className="text-[12.5px] leading-relaxed text-[#78716c]">
+            删除采用逻辑删除：该账号将从人员列表移除、无法再登录，且其同步令牌会立即失效；该成员历史上传的原型、文档及操作记录会继续保留。
+          </p>
+        </div>
       </Modal>
     </section>
   );
