@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   BarChart3,
   ChevronDown,
+  FileText,
+  Files,
   FolderKanban,
   KeyRound,
   LayoutGrid,
@@ -27,6 +29,8 @@ const ROUTE_TRAILS: Record<string, Array<{ label: string; to?: string }>> = {
   '/projects': [{ label: '原型管理', to: '/projects' }, { label: '我的原型' }],
   '/department': [{ label: '原型管理', to: '/projects' }, { label: '部门原型' }],
   '/square': [{ label: '原型管理', to: '/projects' }, { label: '公开广场' }],
+  '/documents': [{ label: '文档管理', to: '/documents' }, { label: '我的文档' }],
+  '/department-documents': [{ label: '文档管理', to: '/documents' }, { label: '部门文档' }],
   '/admin/invitations': [{ label: '系统管理', to: '/admin/analytics' }, { label: '邀请码' }],
   '/admin/organization': [{ label: '系统管理', to: '/admin/analytics' }, { label: '部门人员' }],
   '/admin/categories': [{ label: '系统管理', to: '/admin/analytics' }, { label: '业务分类' }],
@@ -94,6 +98,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (/^\/projects\/[^/]+\/documents$/.test(location.pathname)) {
       return [{ label: '原型管理', to: '/projects' }, { label: '原型文档' }];
     }
+    if (/^\/documents\/[^/]+$/.test(location.pathname)) {
+      return [{ label: '文档管理', to: '/documents' }, { label: '文档预览' }];
+    }
     return [{ label: '工作区' }];
   }, [location.pathname]);
   const headerCtx = useMemo(() => ({ setDocHeader }), []);
@@ -124,9 +131,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const renderNavSections = (isCollapsed: boolean) => (
-    <nav className="flex-1 min-h-0 overflow-y-auto py-0.5 space-y-4">
+    <nav
+      className={`flex-1 min-h-0 overflow-y-auto py-0.5 ${
+        isCollapsed ? 'w-full space-y-2.5' : 'space-y-4'
+      }`}
+    >
       <section className="space-y-0.5">
-        {!isCollapsed && (
+        {isCollapsed ? (
+          <div className="h-5 mb-0.5 flex items-center justify-center text-[10.5px] font-medium tracking-[0.04em] text-[#9a948a] select-none">
+            原型
+          </div>
+        ) : (
           <div className="h-6 px-2.5 flex items-center text-[12px] font-medium text-[#9a948a]">
             原型管理
           </div>
@@ -157,9 +172,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
       </section>
 
+      <section
+        className={`space-y-0.5 ${isCollapsed ? 'pt-2.5 border-t border-[#ece9e1]' : ''}`}
+      >
+        {isCollapsed ? (
+          <div className="h-5 mb-0.5 flex items-center justify-center text-[10.5px] font-medium tracking-[0.04em] text-[#9a948a] select-none">
+            文档
+          </div>
+        ) : (
+          <div className="h-6 px-2.5 flex items-center text-[12px] font-medium text-[#9a948a]">
+            文档管理
+          </div>
+        )}
+        <SideNavItem
+          to="/documents"
+          label="我的文档"
+          icon={<FileText className="w-[17px] h-[17px]" />}
+          collapsed={isCollapsed}
+          active={
+            location.pathname === '/documents' || /^\/documents\/[^/]+$/.test(location.pathname)
+          }
+          onNavigate={() => setMobileNavOpen(false)}
+        />
+        <SideNavItem
+          to="/department-documents"
+          label="部门文档"
+          icon={<Files className="w-[17px] h-[17px]" />}
+          collapsed={isCollapsed}
+          active={location.pathname === '/department-documents'}
+          onNavigate={() => setMobileNavOpen(false)}
+        />
+      </section>
+
       {isAdmin && (
-        <section className="space-y-0.5">
-          {!isCollapsed && (
+        <section
+          className={`space-y-0.5 ${isCollapsed ? 'pt-2.5 border-t border-[#ece9e1]' : ''}`}
+        >
+          {isCollapsed ? (
+            <div className="h-5 mb-0.5 flex items-center justify-center text-[10.5px] font-medium tracking-[0.04em] text-[#9a948a] select-none">
+              系统
+            </div>
+          ) : (
             <div className="h-6 px-2.5 flex items-center text-[12px] font-medium text-[#9a948a]">
               系统管理
             </div>

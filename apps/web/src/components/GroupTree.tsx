@@ -17,7 +17,6 @@ import {
   buildTree,
   computeSubtreeCounts,
   formatBytes,
-  type PrototypeGroupItem,
   type TreeNode,
 } from '@pm-doc-hub/shared';
 import { computeFloatingMenuPosition } from '../lib/floating-menu';
@@ -26,8 +25,20 @@ import { GroupFolderIcon } from './GroupFolderIcon';
 import { Modal } from './Modal';
 import { OverflowTooltipRegion } from './OverflowTooltip';
 
+export interface GroupTreeItem {
+  id: string;
+  name: string;
+  parentId: string | null;
+  color: string;
+  sortOrder: number;
+  projectCount?: number;
+  documentCount?: number;
+}
+
 interface GroupTreeProps {
-  groups: PrototypeGroupItem[];
+  groups: GroupTreeItem[];
+  title?: string;
+  allLabel?: string;
   totalCount: number;
   ungroupedCount: number;
   selectedGroupId: string;
@@ -42,6 +53,8 @@ interface GroupTreeProps {
 
 export function GroupTree({
   groups,
+  title = '原型分组',
+  allLabel = '全部原型',
   totalCount,
   ungroupedCount,
   selectedGroupId,
@@ -55,7 +68,7 @@ export function GroupTree({
 }: GroupTreeProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [openMenu, setOpenMenu] = useState<{
-    node: TreeNode<PrototypeGroupItem>;
+    node: TreeNode<GroupTreeItem>;
     siblingIndex: number;
     siblingCount: number;
     triggerEl: HTMLButtonElement;
@@ -89,7 +102,7 @@ export function GroupTree({
 
   const tree = useMemo(() => buildTree(groups), [groups]);
   const counts = useMemo(
-    () => computeSubtreeCounts(tree, (node) => node.projectCount),
+    () => computeSubtreeCounts(tree, (node) => node.projectCount ?? node.documentCount ?? 0),
     [tree],
   );
 
@@ -220,7 +233,7 @@ export function GroupTree({
   const usagePercent = Math.min(100, Math.round((usedBytes / Math.max(1, quotaBytes)) * 100));
 
   const renderNode = (
-    node: TreeNode<PrototypeGroupItem>,
+    node: TreeNode<GroupTreeItem>,
     siblingIndex: number,
     siblingCount: number,
   ) => {
@@ -236,8 +249,8 @@ export function GroupTree({
     return (
       <div key={node.id}>
         <div
-          style={{ paddingLeft: `${10 + node.depth * 18}px` }}
-          className={`group relative flex items-center gap-2 pr-2.5 h-[38px] rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
+          style={{ paddingLeft: `${8 + node.depth * 14}px` }}
+          className={`group relative flex items-center gap-1.5 pr-2 h-[36px] rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
             isSelected
               ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-medium'
               : 'text-[#292524] hover:bg-[#efede8]'
@@ -251,7 +264,7 @@ export function GroupTree({
               e.stopPropagation();
               if (hasChildren) toggleExpand(node.id);
             }}
-            className={`w-4 h-4 flex items-center justify-center shrink-0 rounded ${
+            className={`w-3.5 h-3.5 flex items-center justify-center shrink-0 rounded ${
               hasChildren
                 ? 'text-[#78716c] hover:text-[#1c1917] cursor-pointer'
                 : 'opacity-0 pointer-events-none'
@@ -268,10 +281,10 @@ export function GroupTree({
           <OverflowTooltipRegion text={node.name} disabled={isMenuOpen}>
             {({ measureRef, triggerHandlers }) => (
               <div
-                className="flex-1 min-w-0 flex items-center gap-2"
+                className="flex-1 min-w-0 flex items-center gap-1.5"
                 {...triggerHandlers}
               >
-                <GroupFolderIcon color={node.color} size={17} />
+                <GroupFolderIcon color={node.color} size={16} />
                 <span ref={measureRef} className="flex-1 min-w-0 truncate">
                   {node.name}
                 </span>
@@ -281,7 +294,7 @@ export function GroupTree({
 
           {/* Circular Count Badge matching reference screenshot */}
           <span
-            className={`shrink-0 min-w-[24px] h-[24px] px-1.5 rounded-full items-center justify-center text-[11.5px] tabular-nums ${
+            className={`shrink-0 min-w-[22px] h-[22px] px-1.5 rounded-full items-center justify-center text-[11.5px] tabular-nums ${
               isMenuOpen ? 'hidden' : 'inline-flex group-hover:hidden'
             } ${
               isSelected
@@ -308,10 +321,10 @@ export function GroupTree({
                 setNewColor('');
                 setCreateModal({ open: true, parentId: node.id, parentName: node.name });
               }}
-              className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
+              className="w-6 h-6 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
               title="新建子分组"
             >
-              <FolderPlus className="w-[15px] h-[15px]" />
+              <FolderPlus className="w-[14px] h-[14px]" />
             </button>
             <button
               type="button"
@@ -329,10 +342,10 @@ export function GroupTree({
                   });
                 }
               }}
-              className="w-7 h-7 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
+              className="w-6 h-6 rounded-[7px] flex items-center justify-center text-[#57534e] hover:bg-white/90 hover:text-[#0f766e] cursor-pointer"
               title="更多操作"
             >
-              <MoreHorizontal className="w-[15px] h-[15px]" />
+              <MoreHorizontal className="w-[14px] h-[14px]" />
             </button>
           </div>
         </div>
@@ -349,7 +362,7 @@ export function GroupTree({
   return (
     <div className="flex flex-col h-full min-h-0 bg-[#fcfbf9]">
       <div className="h-[56px] shrink-0 px-4 pr-3 border-b border-[#ece9e1] flex items-center justify-between">
-        <span className="text-[13.5px] font-semibold text-[#1c1917]">原型分组</span>
+        <span className="text-[13.5px] font-semibold text-[#1c1917]">{title}</span>
         <button
           type="button"
           onClick={() => {
@@ -366,22 +379,22 @@ export function GroupTree({
 
       <div
         ref={scrollContainerRef}
-        className="flex-1 min-h-0 overflow-y-auto px-2.5 pt-2.5 pb-2 space-y-1"
+        className="flex-1 min-h-0 overflow-y-auto px-2 pt-2.5 pb-2 space-y-1"
       >
         <button
           type="button"
           data-no-cooldown
           onClick={() => onSelect('all')}
-          className={`w-full h-[38px] flex items-center gap-2 px-3 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
+          className={`w-full h-[36px] flex items-center gap-2 px-2.5 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
             selectedGroupId === 'all' || !selectedGroupId
               ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-medium'
               : 'text-[#292524] hover:bg-[#efede8]'
           }`}
         >
           <Folder className="w-[16px] h-[16px] shrink-0 text-[#0f766e]" />
-          <span className="flex-1 text-left truncate">全部原型</span>
+          <span className="flex-1 text-left truncate">{allLabel}</span>
           <span
-            className={`min-w-[24px] h-[24px] px-1.5 rounded-full inline-flex items-center justify-center text-[11.5px] tabular-nums ${
+            className={`min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center text-[11.5px] tabular-nums ${
               selectedGroupId === 'all' || !selectedGroupId
                 ? 'bg-white text-[#0f766e] font-semibold shadow-2xs'
                 : 'bg-[#efede8] text-[#78716c]'
@@ -396,7 +409,7 @@ export function GroupTree({
             type="button"
             data-no-cooldown
             onClick={() => onSelect('ungrouped')}
-            className={`w-full h-[38px] flex items-center gap-2 px-3 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
+            className={`w-full h-[36px] flex items-center gap-2 px-2.5 rounded-[10px] text-[13.5px] transition-colors cursor-pointer ${
               selectedGroupId === 'ungrouped'
                 ? 'bg-[rgba(15,118,110,0.09)] text-[#0f766e] font-medium'
                 : 'text-[#57534e] hover:bg-[#efede8]'
@@ -405,7 +418,7 @@ export function GroupTree({
             <Inbox className="w-[16px] h-[16px] shrink-0 text-[#9a948a]" />
             <span className="flex-1 text-left truncate">未分组</span>
             <span
-              className={`min-w-[24px] h-[24px] px-1.5 rounded-full inline-flex items-center justify-center text-[11.5px] tabular-nums ${
+              className={`min-w-[22px] h-[22px] px-1.5 rounded-full inline-flex items-center justify-center text-[11.5px] tabular-nums ${
                 selectedGroupId === 'ungrouped'
                   ? 'bg-white text-[#0f766e] font-semibold shadow-2xs'
                   : 'bg-[#efede8] text-[#78716c]'

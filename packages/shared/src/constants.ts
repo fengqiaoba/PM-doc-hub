@@ -13,6 +13,41 @@ export type RevisionAction = (typeof REVISION_ACTIONS)[number];
 export const DOCUMENT_KINDS = ['prd', 'changelog'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
+export const DOCUMENT_FILE_FORMATS = [
+  'md',
+  'txt',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'xls',
+  'xlsx',
+] as const;
+export type DocumentFileFormat = (typeof DOCUMENT_FILE_FORMATS)[number];
+
+export const DOCUMENT_ALLOWED_EXTENSIONS = [
+  '.md',
+  '.markdown',
+  '.txt',
+  '.doc',
+  '.docx',
+  '.ppt',
+  '.pptx',
+  '.xls',
+  '.xlsx',
+] as const;
+
+export const DOCUMENT_FORMAT_LABELS: Record<DocumentFileFormat, string> = {
+  md: 'Markdown',
+  txt: 'TXT',
+  doc: 'Word (DOC)',
+  docx: 'Word (DOCX)',
+  ppt: 'PPT',
+  pptx: 'PPTX',
+  xls: 'Excel (XLS)',
+  xlsx: 'Excel (XLSX)',
+};
+
 export const PREVIEW_STATUSES = ['idle', 'queued', 'capturing', 'ready', 'failed'] as const;
 export type PreviewStatus = (typeof PREVIEW_STATUSES)[number];
 
@@ -21,6 +56,10 @@ export const ACTIVITY_TYPES = [
   'project_update',
   'project_restore',
   'project_delete',
+  'document_create',
+  'document_update',
+  'document_restore',
+  'document_delete',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
@@ -56,6 +95,7 @@ export const FOLDER_COLOR_PALETTE: readonly FolderColorOption[] = [
 export const DEFAULT_FOLDER_COLOR = '';
 
 export const MAX_MARKDOWN_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_DOCUMENT_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_PROTOTYPE_UPLOAD_BYTES = 200 * 1024 * 1024; // 200 MB
 export const DEFAULT_USER_QUOTA_BYTES = 500 * 1024 * 1024; // 500 MB
 export const SYNC_TOKEN_PREFIX = 'pmh_';

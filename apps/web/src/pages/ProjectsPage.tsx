@@ -204,7 +204,7 @@ export function ProjectsPage() {
   const currentReturnUrl = `${location.pathname}${location.search}`;
 
   return (
-    <section className="h-full min-h-0 paper-card grid grid-cols-1 md:grid-cols-[232px_minmax(0,1fr)] overflow-hidden">
+    <section className="h-full min-h-0 paper-card grid grid-cols-1 md:grid-cols-[264px_minmax(0,1fr)] overflow-hidden">
       {/* Left Warm-Paper Group Tree + Storage Budget */}
       <aside className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1]">
         <GroupTree
@@ -402,7 +402,7 @@ export function ProjectsPage() {
         )}
 
         {/* Scrollable Content Region */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 @container">
           {loading ? (
             <div className="h-full flex items-center justify-center text-[13.5px] text-[#9a948a]">
               正在加载原型项目...
@@ -426,7 +426,7 @@ export function ProjectsPage() {
               </button>
             </div>
           ) : viewMode === 'card' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-[14px]">
+            <div className="grid grid-cols-1 @[520px]:grid-cols-2 @[780px]:grid-cols-3 @[1020px]:grid-cols-4 gap-[14px]">
               {data.items.map((project) => (
                 <ProjectCard
                   key={project.id}

@@ -10,6 +10,7 @@ import type { AppConfig } from '../config.js';
 import type { AppDatabase } from '../db/index.js';
 import {
   departments,
+  documents,
   projects,
   syncTokens,
   userDepartmentScopes,
@@ -65,6 +66,12 @@ export function loadUserSummary(db: AppDatabase, userId: string): UserSummary | 
     .where(eq(projects.ownerId, userId))
     .get();
 
+  const docUsageRow = db
+    .select({ total: sql<number>`COALESCE(SUM(${documents.sizeBytes}), 0)` })
+    .from(documents)
+    .where(eq(documents.ownerId, userId))
+    .get();
+
   return {
     id: row.id,
     username: row.username,
@@ -75,7 +82,7 @@ export function loadUserSummary(db: AppDatabase, userId: string): UserSummary | 
     departmentId: row.departmentId,
     departmentName: row.departmentName ?? null,
     quotaBytes: row.quotaBytes,
-    usedBytes: Number(usageRow?.total ?? 0),
+    usedBytes: Number(usageRow?.total ?? 0) + Number(docUsageRow?.total ?? 0),
     mustChangePassword: Boolean(row.mustChangePassword),
     managedDepartmentIds: scopes.map((s) => s.departmentId),
     createdAt: row.createdAt,
@@ -217,6 +224,32 @@ export function canViewProject(
       .all();
     const myTree = new Set(collectDescendantIds(allDepts, user.departmentId, true));
     if (myTree.has(project.departmentId)) return true;
+  }
+  return false;
+}
+
+export function canManageDocument(
+  db: AppDatabase,
+  user: UserSummary,
+  doc: { ownerId: string; departmentId: string | null },
+): boolean {
+  return canManageProject(db, user, doc);
+}
+
+export function canViewDocument(
+  db: AppDatabase,
+  user: UserSummary | null,
+  doc: { ownerId: string; departmentId: string | null },
+): boolean {
+  if (!user) return false;
+  if (canManageDocument(db, user, doc)) return true;
+  if (user.departmentId && doc.departmentId) {
+    const allDepts = db
+      .select({ id: departments.id, parentId: departments.parentId })
+      .from(departments)
+      .all();
+    const myTree = new Set(collectDescendantIds(allDepts, user.departmentId, true));
+    if (myTree.has(doc.departmentId)) return true;
   }
   return false;
 }

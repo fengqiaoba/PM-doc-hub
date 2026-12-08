@@ -30,8 +30,36 @@ export interface ProjectTargetState {
   syncedAt: string;
 }
 
+export interface DocumentTargetState {
+  documentId: string;
+  fileHash: string;
+  fileName: string;
+  name: string;
+  description: string;
+  groupPath: string[];
+  version: string;
+  remoteUpdatedAt: string;
+  syncedAt: string;
+}
+
 export interface SyncState {
   projects: Record<string, ProjectTargetState>;
+  documents?: Record<string, DocumentTargetState>;
+}
+
+export interface DocumentSyncEntry {
+  syncKey: string;
+  name: string;
+  filePath: string;
+  groupPath: string[];
+  groupColors?: string[];
+  description?: string;
+  version?: string;
+}
+
+export interface DocumentSyncManifest {
+  version: 1;
+  documents: DocumentSyncEntry[];
 }
 
 export const DEFAULT_IGNORE_DIRS = [
@@ -63,6 +91,50 @@ export function getGlobalConfigPath(): string {
 
 export function getGlobalStatePath(): string {
   return path.join(getSyncHomeDir(), 'state.json');
+}
+
+export function getGlobalDocumentsPath(): string {
+  return path.join(getSyncHomeDir(), 'documents.json');
+}
+
+export function loadDocumentManifest(explicitPath?: string): DocumentSyncManifest {
+  const docPath = explicitPath ? path.resolve(explicitPath) : getGlobalDocumentsPath();
+  if (!fs.existsSync(docPath)) {
+    return { version: 1, documents: [] };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(docPath, 'utf8')) as Partial<DocumentSyncManifest>;
+    const docs = Array.isArray(parsed.documents)
+      ? parsed.documents.filter(
+          (d): d is DocumentSyncEntry =>
+            Boolean(d && typeof d.syncKey === 'string' && typeof d.name === 'string' && typeof d.filePath === 'string'),
+        )
+      : [];
+    return {
+      version: 1,
+      documents: docs.map((d) => ({
+        syncKey: d.syncKey.trim(),
+        name: d.name.trim(),
+        filePath: path.resolve(d.filePath.trim()),
+        groupPath: Array.isArray(d.groupPath) ? d.groupPath.map((s) => String(s).trim()).filter(Boolean) : [],
+        ...(Array.isArray(d.groupColors) ? { groupColors: d.groupColors } : {}),
+        ...(typeof d.description === 'string' ? { description: d.description } : {}),
+        ...(typeof d.version === 'string' ? { version: d.version } : {}),
+      })),
+    };
+  } catch {
+    return { version: 1, documents: [] };
+  }
+}
+
+export function saveDocumentManifest(
+  manifest: DocumentSyncManifest,
+  explicitPath?: string,
+): string {
+  const docPath = explicitPath ? path.resolve(explicitPath) : getGlobalDocumentsPath();
+  fs.mkdirSync(path.dirname(docPath), { recursive: true });
+  fs.writeFileSync(docPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  return docPath;
 }
 
 export function loadGlobalConfig(explicitPath?: string): GlobalSyncConfig {
@@ -130,13 +202,16 @@ export function saveGlobalConfig(config: GlobalSyncConfig, explicitPath?: string
 export function loadSyncState(explicitPath?: string): SyncState {
   const statePath = explicitPath ? path.resolve(explicitPath) : getGlobalStatePath();
   if (!fs.existsSync(statePath)) {
-    return { projects: {} };
+    return { projects: {}, documents: {} };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8')) as Partial<SyncState>;
-    return { projects: parsed.projects ?? {} };
+    return {
+      projects: parsed.projects ?? {},
+      documents: parsed.documents ?? {},
+    };
   } catch {
-    return { projects: {} };
+    return { projects: {}, documents: {} };
   }
 }
 

@@ -11,6 +11,8 @@ import { PreviewCaptureQueue } from './preview/queue.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDepartmentRoutes } from './routes/department.js';
+import { registerDocumentGroupRoutes } from './routes/document-groups.js';
+import { registerDocumentRoutes } from './routes/documents.js';
 import { registerGatewayRoutes } from './routes/gateway.js';
 import { registerGroupRoutes } from './routes/groups.js';
 import { registerProfileRoutes } from './routes/profile.js';
@@ -106,8 +108,16 @@ export async function createServer(overrides: Partial<AppConfig> = {}): Promise<
     const urlPath = (request.url || '/').split('?')[0]!;
     if (urlPath.startsWith(`${config.basePath}/api/`)) {
       reply.header('X-Content-Type-Options', 'nosniff');
-      reply.header('X-Frame-Options', 'DENY');
-      reply.header('Content-Security-Policy', "frame-ancestors 'none'");
+      const isPdfPreview =
+        /^\/api\/documents\/[^/]+\/pdf$/.test(urlPath.slice(config.basePath.length)) ||
+        /^\/api\/doc-share\/[^/]+\/pdf$/.test(urlPath.slice(config.basePath.length));
+      if (isPdfPreview) {
+        reply.header('X-Frame-Options', 'SAMEORIGIN');
+        reply.header('Content-Security-Policy', "frame-ancestors 'self'");
+      } else {
+        reply.header('X-Frame-Options', 'DENY');
+        reply.header('Content-Security-Policy', "frame-ancestors 'none'");
+      }
     }
     return payload;
   });
@@ -123,7 +133,9 @@ export async function createServer(overrides: Partial<AppConfig> = {}): Promise<
   registerAuthRoutes(app, dbCtx.db, config);
   registerProfileRoutes(app, dbCtx.db, config);
   registerGroupRoutes(app, dbCtx.db, config);
+  registerDocumentGroupRoutes(app, dbCtx.db, config);
   registerProjectRoutes(app, dbCtx.db, config, previewQueue);
+  registerDocumentRoutes(app, dbCtx.db, config);
   registerSquareRoutes(app, dbCtx.db, config);
   registerDepartmentRoutes(app, dbCtx.db, config);
   registerAdminRoutes(app, dbCtx.db, dbCtx.sqlite, config);

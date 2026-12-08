@@ -6,15 +6,20 @@ import { formatBytes } from '@pm-doc-hub/shared';
 import { PmSyncClient, type SyncStatusResponse } from './client.js';
 import {
   getGlobalConfigPath,
+  getGlobalDocumentsPath,
+  loadDocumentManifest,
   loadGlobalConfig,
   loadSyncState,
   maskToken,
   normalizeBaseUrl,
+  saveDocumentManifest,
   saveGlobalConfig,
   saveSyncState,
   selectTargets,
+  type DocumentSyncEntry,
   type GlobalSyncConfig,
 } from './config.js';
+import { pullRegisteredDocuments, pushRegisteredDocuments } from './doc-sync-engine.js';
 import {
   MANIFEST_FILENAME,
   areStringArraysEqual,
@@ -83,9 +88,16 @@ PM 文档托管中心多目标增量同步工具 (pm-sync)
 项目同步:
   pm-sync init [目录]                          为当前或指定项目目录生成 .pm-sync.json 清单
   pm-sync scan [目录]                          扫描目录内可同步的原型与 Markdown 文档
-  pm-sync push [目录] [--all] [--target <名称>] [--force] [--dry-run] [--note <备注>]
+  pm-sync push [目录] [--all] [--target <名称>] [--force] [--dry-run] [--no-docs] [--note <备注>]
                       [--proto-ver <v>] [--req-ver <v>] [--iter-ver <v>]
-                                               按 SHA-256 指纹增量同步到全部已启用目标（无变更自动跳过）
+                                               按 SHA-256 指纹增量同步原型与已登记独立文档（无变更自动跳过）
+  pm-sync docs list                            查看已登记双端同步的独立文档清单 (~/.pm-sync/documents.json)
+  pm-sync docs add <文件> --group "一级/二级" [--name <标题>] [--desc <说明>]
+                                               登记一份独立文档到双端同步清单
+  pm-sync docs remove <syncKey或名称>          从同步清单中移除指定文档
+  pm-sync docs push [--target <名称>] [--dry-run] [--force] [--adopt]
+                                               仅对独立文档执行增量双端同步
+  pm-sync docs pull [--from <目标名>] [--force] 从指定目标拉回已登记独立文档的最新内容
   pm-sync pull [目录] [--from <目标名>]         从指定目标拉回最新原型与文档到本地目录
   pm-sync status [目录] [--all] [--target <名称>]
                                                查看本地与各远端目标的同步差异与配额
@@ -348,6 +360,21 @@ function handleScan(
   }
 }
 
+function selectRegisteredDocsForPush(
+  dirArg: string | undefined,
+  allFlag: boolean,
+  allEntries: DocumentSyncEntry[],
+): DocumentSyncEntry[] {
+  if (allEntries.length === 0) return [];
+  if (allFlag) return allEntries;
+  if (!dirArg) return [];
+  const target = path.resolve(dirArg);
+  return allEntries.filter((entry) => {
+    const fp = path.resolve(entry.filePath);
+    return fp === target || fp.startsWith(`${target}${path.sep}`);
+  });
+}
+
 async function handlePush(
   dirArg: string | undefined,
   flags: Record<string, string | boolean>,
@@ -356,58 +383,133 @@ async function handlePush(
   const config = loadGlobalConfig(configPath);
   const state = loadSyncState();
   const targets = selectTargets(config, strFlag(flags, 'target'));
-  const dirs = resolveProjectDirs(dirArg || strFlag(flags, 'dir'), Boolean(flags.all), config);
+  const targetArg = dirArg || strFlag(flags, 'dir');
+  const allFlag = Boolean(flags.all);
+  const includeDocs = !flags['no-docs'];
 
-  if (dirs.length === 0) {
-    console.log('未发现任何已初始化 (.pm-sync.json) 的项目目录。');
+  let dirs: string[] = [];
+  try {
+    dirs = resolveProjectDirs(targetArg, allFlag, config);
+  } catch (err) {
+    if (!includeDocs) throw err;
+  }
+
+  const docManifest = includeDocs ? loadDocumentManifest() : { version: 1 as const, documents: [] };
+  const docEntries = includeDocs
+    ? selectRegisteredDocsForPush(targetArg, allFlag, docManifest.documents)
+    : [];
+
+  if (dirs.length === 0 && docEntries.length === 0) {
+    console.log('未发现任何已初始化 (.pm-sync.json) 的项目目录或已登记的独立文档。');
     return;
   }
 
   const dryRun = Boolean(flags['dry-run']);
   const force = Boolean(flags.force);
   const targetNames = targets.map(([n]) => n).join(', ');
-  console.log(
-    `🚀 准备同步 ${dirs.length} 个项目到目标 [${targetNames}]${dryRun ? '（仅预览模式）' : ''}...\n`,
-  );
-
   const statusCache = new Map<string, SyncStatusResponse>();
+
   let created = 0;
   let updated = 0;
   let metaUpdated = 0;
   let skipped = 0;
   let failed = 0;
 
-  for (const dir of dirs) {
-    const summary = await pushSingleProject(
-      dir,
-      { config, state, targets, statusCache },
+  if (dirs.length > 0) {
+    console.log(
+      `🚀 准备同步 ${dirs.length} 个原型项目到目标 [${targetNames}]${dryRun ? '（仅预览模式）' : ''}...\n`,
+    );
+
+    for (const dir of dirs) {
+      const summary = await pushSingleProject(
+        dir,
+        { config, state, targets, statusCache },
+        {
+          force,
+          dryRun,
+          note: strFlag(flags, 'note'),
+          protoVer: strFlag(flags, 'proto-ver'),
+          reqVer: strFlag(flags, 'req-ver'),
+          iterVer: strFlag(flags, 'iter-ver'),
+        },
+      );
+
+      console.log(`📦 ${summary.name} (${summary.syncKey})`);
+      for (const o of summary.outcomes) {
+        const icon =
+          o.status === 'created' || o.status === 'updated' || o.status === 'meta_updated'
+            ? '✅'
+            : o.status === 'skipped'
+              ? '⏭️'
+              : o.status === 'dry_run'
+                ? '🔍'
+                : '❌';
+        const suffix = o.previewUrl && o.status !== 'skipped' ? ` → ${o.previewUrl}` : '';
+        console.log(`   ${icon} [${o.targetName}] ${o.detail}${suffix}`);
+        if (o.status === 'created') created += 1;
+        else if (o.status === 'updated') updated += 1;
+        else if (o.status === 'meta_updated') metaUpdated += 1;
+        else if (o.status === 'skipped') skipped += 1;
+        else if (o.status === 'failed') failed += 1;
+      }
+    }
+  }
+
+  let docCreated = 0;
+  let docUpdated = 0;
+  let docMeta = 0;
+  let docSkipped = 0;
+  let docUnsupported = 0;
+  let docFailed = 0;
+
+  if (docEntries.length > 0) {
+    console.log(
+      `\n📄 同步 ${docEntries.length} 份已登记独立文档到目标 [${targetNames}]${dryRun ? '（仅预览模式）' : ''}...`,
+    );
+    const docSummaries = await pushRegisteredDocuments(
+      docEntries,
+      { state, targets, statusCache },
       {
         force,
         dryRun,
         note: strFlag(flags, 'note'),
-        protoVer: strFlag(flags, 'proto-ver'),
-        reqVer: strFlag(flags, 'req-ver'),
-        iterVer: strFlag(flags, 'iter-ver'),
+        adoptExisting: Boolean(flags.adopt),
       },
     );
 
-    console.log(`📦 ${summary.name} (${summary.syncKey})`);
-    for (const o of summary.outcomes) {
-      const icon =
-        o.status === 'created' || o.status === 'updated' || o.status === 'meta_updated'
-          ? '✅'
-          : o.status === 'skipped'
-            ? '⏭️'
-            : o.status === 'dry_run'
-              ? '🔍'
-              : '❌';
-      const suffix = o.previewUrl && o.status !== 'skipped' ? ` → ${o.previewUrl}` : '';
-      console.log(`   ${icon} [${o.targetName}] ${o.detail}${suffix}`);
-      if (o.status === 'created') created += 1;
-      else if (o.status === 'updated') updated += 1;
-      else if (o.status === 'meta_updated') metaUpdated += 1;
-      else if (o.status === 'skipped') skipped += 1;
-      else if (o.status === 'failed') failed += 1;
+    for (const s of docSummaries) {
+      const hasInteresting = s.outcomes.some((o) => o.status !== 'skipped');
+      if (hasInteresting || dryRun) {
+        console.log(`📄 ${s.name} (${s.syncKey})`);
+      }
+      for (const o of s.outcomes) {
+        if (hasInteresting || dryRun) {
+          const icon =
+            o.status === 'created' ||
+            o.status === 'updated' ||
+            o.status === 'meta_updated' ||
+            o.status === 'adopted'
+              ? '✅'
+              : o.status === 'skipped'
+                ? '⏭️'
+                : o.status === 'dry_run'
+                  ? '🔍'
+                  : o.status === 'unsupported'
+                    ? '⚠️'
+                    : '❌';
+          const suffix =
+            o.previewUrl && o.status !== 'skipped' && o.status !== 'adopted'
+              ? ` → ${o.previewUrl}`
+              : '';
+          console.log(`   ${icon} [${o.targetName}] ${o.detail}${suffix}`);
+        }
+        if (o.status === 'created') docCreated += 1;
+        else if (o.status === 'updated') docUpdated += 1;
+        else if (o.status === 'meta_updated' || o.status === 'adopted') docMeta += 1;
+        else if (o.status === 'skipped') docSkipped += 1;
+        else if (o.status === 'unsupported') docUnsupported += 1;
+        else if (o.status === 'failed') docFailed += 1;
+      }
     }
   }
 
@@ -415,12 +517,194 @@ async function handlePush(
     saveSyncState(state);
   }
 
-  console.log(
-    `\n同步结束：新建 ${created}、更新 ${updated}、元信息 ${metaUpdated}、跳过 ${skipped}、失败 ${failed}。`,
-  );
-  if (failed > 0) {
+  if (dirs.length > 0) {
+    console.log(
+      `\n原型同步结束：新建 ${created}、更新 ${updated}、元信息 ${metaUpdated}、跳过 ${skipped}、失败 ${failed}。`,
+    );
+  }
+  if (docEntries.length > 0) {
+    const extra = docUnsupported > 0 ? `、未升级跳过 ${docUnsupported}` : '';
+    console.log(
+      `文档同步结束：新建 ${docCreated}、更新 ${docUpdated}、元信息/绑定 ${docMeta}、跳过 ${docSkipped}${extra}、失败 ${docFailed}。`,
+    );
+  }
+  if (failed > 0 || docFailed > 0) {
     process.exitCode = 1;
   }
+}
+
+async function handleDocs(
+  subcommand: string | undefined,
+  arg: string | undefined,
+  flags: Record<string, string | boolean>,
+  configPath?: string,
+): Promise<void> {
+  if (!subcommand || subcommand === 'list') {
+    const manifest = loadDocumentManifest();
+    console.log(`独立文档同步清单 (${getGlobalDocumentsPath()}): 共 ${manifest.documents.length} 份\n`);
+    for (const doc of manifest.documents) {
+      const exists = fs.existsSync(doc.filePath);
+      const grp = doc.groupPath.length > 0 ? doc.groupPath.join(' / ') : '未分组';
+      console.log(`• ${doc.name} (${doc.syncKey}) [${grp}]`);
+      console.log(`  文件: ${doc.filePath}${exists ? '' : ' ⚠️ 缺失'}`);
+    }
+    return;
+  }
+
+  if (subcommand === 'add') {
+    if (!arg) {
+      throw new Error('用法: pm-sync docs add <本地文件路径> --group "一级/二级" [--name "文档名称"]');
+    }
+    const resolved = path.resolve(arg);
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+      throw new Error(`本地文件不存在: ${resolved}`);
+    }
+    const manifest = loadDocumentManifest();
+    const existingIdx = manifest.documents.findIndex((d) => path.resolve(d.filePath) === resolved);
+    const groupRaw = strFlag(flags, 'group') || '';
+    const groupPath = groupRaw
+      .split('/')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const colorsRaw = strFlag(flags, 'colors') || '';
+    const groupColors = colorsRaw
+      ? colorsRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    const baseName = path.basename(resolved, path.extname(resolved));
+    const entry: DocumentSyncEntry = {
+      syncKey:
+        strFlag(flags, 'key') ||
+        (existingIdx >= 0 ? manifest.documents[existingIdx]!.syncKey : `doc_${generateSyncKey().replace(/^pms_/, '')}`),
+      name: strFlag(flags, 'name') || baseName,
+      filePath: resolved,
+      groupPath,
+      ...(groupColors ? { groupColors } : {}),
+      ...(strFlag(flags, 'desc') ? { description: strFlag(flags, 'desc') } : {}),
+    };
+    if (existingIdx >= 0) {
+      manifest.documents[existingIdx] = entry;
+    } else {
+      manifest.documents.push(entry);
+    }
+    saveDocumentManifest(manifest);
+    console.log(`✅ 已登记文档: ${entry.name} (${entry.syncKey}) → [${groupPath.join(' / ') || '未分组'}]`);
+    return;
+  }
+
+  if (subcommand === 'remove') {
+    if (!arg) throw new Error('用法: pm-sync docs remove <syncKey或文档名称>');
+    const manifest = loadDocumentManifest();
+    const next = manifest.documents.filter((d) => d.syncKey !== arg && d.name !== arg);
+    if (next.length === manifest.documents.length) {
+      throw new Error(`未找到已登记文档: ${arg}`);
+    }
+    manifest.documents = next;
+    saveDocumentManifest(manifest);
+    console.log(`✅ 已从同步清单移除: ${arg}`);
+    return;
+  }
+
+  if (subcommand === 'push') {
+    const config = loadGlobalConfig(configPath);
+    const state = loadSyncState();
+    const targets = selectTargets(config, strFlag(flags, 'target'));
+    const manifest = loadDocumentManifest();
+    if (manifest.documents.length === 0) {
+      console.log('尚未登记任何独立文档，请先运行 pm-sync docs add <文件> --group "分组路径"。');
+      return;
+    }
+    const dryRun = Boolean(flags['dry-run']);
+    const force = Boolean(flags.force);
+    const adoptExisting = Boolean(flags.adopt);
+    const targetNames = targets.map(([n]) => n).join(', ');
+    console.log(
+      `📄 准备同步 ${manifest.documents.length} 份独立文档到目标 [${targetNames}]${dryRun ? '（仅预览模式）' : ''}...\n`,
+    );
+
+    const summaries = await pushRegisteredDocuments(
+      manifest.documents,
+      { state, targets },
+      {
+        force,
+        dryRun,
+        adoptExisting,
+        note: strFlag(flags, 'note'),
+      },
+    );
+
+    let created = 0;
+    let updated = 0;
+    let meta = 0;
+    let skipped = 0;
+    let unsupported = 0;
+    let failed = 0;
+
+    for (const s of summaries) {
+      console.log(`📄 ${s.name} (${s.syncKey})`);
+      for (const o of s.outcomes) {
+        const icon =
+          o.status === 'created' ||
+          o.status === 'updated' ||
+          o.status === 'meta_updated' ||
+          o.status === 'adopted'
+            ? '✅'
+            : o.status === 'skipped'
+              ? '⏭️'
+              : o.status === 'dry_run'
+                ? '🔍'
+                : o.status === 'unsupported'
+                  ? '⚠️'
+                  : '❌';
+        const suffix = o.previewUrl && o.status !== 'skipped' ? ` → ${o.previewUrl}` : '';
+        console.log(`   ${icon} [${o.targetName}] ${o.detail}${suffix}`);
+        if (o.status === 'created') created += 1;
+        else if (o.status === 'updated') updated += 1;
+        else if (o.status === 'meta_updated' || o.status === 'adopted') meta += 1;
+        else if (o.status === 'skipped') skipped += 1;
+        else if (o.status === 'unsupported') unsupported += 1;
+        else if (o.status === 'failed') failed += 1;
+      }
+    }
+
+    if (!dryRun) {
+      saveSyncState(state);
+    }
+
+    const extra = unsupported > 0 ? `、未升级跳过 ${unsupported}` : '';
+    console.log(
+      `\n文档同步结束：新建 ${created}、更新 ${updated}、元信息/绑定 ${meta}、跳过 ${skipped}${extra}、失败 ${failed}。`,
+    );
+    if (failed > 0) process.exitCode = 1;
+    return;
+  }
+
+  if (subcommand === 'pull') {
+    const config = loadGlobalConfig(configPath);
+    const state = loadSyncState();
+    const fromName = strFlag(flags, 'from') || strFlag(flags, 'target');
+    const targets = selectTargets(config, fromName);
+    const manifest = loadDocumentManifest();
+    if (manifest.documents.length === 0) {
+      console.log('尚未登记任何独立文档。');
+      return;
+    }
+    const results = await pullRegisteredDocuments(
+      manifest.documents,
+      { state, targets },
+      { force: Boolean(flags.force) },
+    );
+    saveSyncState(state);
+    for (const r of results) {
+      const icon = r.status === 'pulled' ? '✅' : r.status === 'skipped' ? '⏭️' : '❌';
+      console.log(`${icon} ${r.name}: ${r.detail}`);
+    }
+    return;
+  }
+
+  throw new Error(`未知 docs 子命令: ${subcommand}（支持 list / add / remove / push / pull）`);
 }
 
 async function handlePull(
@@ -461,7 +745,7 @@ async function handleStatus(
       const res = await client.getStatus();
       statusMap.set(targetName, res);
       console.log(
-        `🌐 [${targetName}] ${targetCfg.url} — ${res.user.displayName} (@${res.user.username}) | 已同步 ${res.projects.length} 个 | 配额 ${formatBytes(res.user.usedBytes)} / ${formatBytes(res.user.quotaBytes)}`,
+        `🌐 [${targetName}] ${targetCfg.url} — ${res.user.displayName} (@${res.user.username}) | 已同步 ${res.projects.length} 个原型 / ${(res.documents ?? []).length} 份文档 | 配额 ${formatBytes(res.user.usedBytes)} / ${formatBytes(res.user.quotaBytes)}`,
       );
     } catch (err) {
       console.log(
@@ -640,6 +924,9 @@ async function main(): Promise<void> {
       break;
     case 'sync':
       await handlePush(subcommand, { ...flags, all: flags.all ?? !subcommand }, configPath);
+      break;
+    case 'docs':
+      await handleDocs(subcommand, third, flags, configPath);
       break;
     case 'pull':
       await handlePull(subcommand, flags, configPath);

@@ -176,6 +176,78 @@ CREATE TABLE IF NOT EXISTS login_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS document_groups (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  parent_id TEXT,
+  color TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+  group_id TEXT REFERENCES document_groups(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL,
+  format TEXT NOT NULL,
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  version TEXT NOT NULL DEFAULT 'v1.0',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  current_revision_number INTEGER NOT NULL DEFAULT 1,
+  preview_excerpt TEXT NOT NULL DEFAULT '',
+  preview_meta_json TEXT NOT NULL DEFAULT '',
+  text_content TEXT NOT NULL DEFAULT '',
+  has_pdf_preview INTEGER NOT NULL DEFAULT 0,
+  share_enabled INTEGER NOT NULL DEFAULT 0,
+  share_code TEXT NOT NULL UNIQUE,
+  share_password_enc TEXT,
+  share_expires_at TEXT,
+  share_version INTEGER NOT NULL DEFAULT 1,
+  sync_key TEXT,
+  pv INTEGER NOT NULL DEFAULT 0,
+  uv INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document_revisions (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  revision_number INTEGER NOT NULL,
+  action TEXT NOT NULL DEFAULT 'update',
+  restored_from_revision_id TEXT,
+  restored_from_revision_number INTEGER,
+  operator_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  operator_name TEXT NOT NULL DEFAULT '系统',
+  note TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL,
+  format TEXT NOT NULL,
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  version TEXT NOT NULL DEFAULT '',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  preview_excerpt TEXT NOT NULL DEFAULT '',
+  preview_meta_json TEXT NOT NULL DEFAULT '',
+  text_content TEXT NOT NULL DEFAULT '',
+  has_pdf_preview INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document_visits (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  visitor_key TEXT NOT NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  source TEXT NOT NULL DEFAULT 'workspace',
+  visit_date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_users_department ON users(department_id);
 CREATE INDEX IF NOT EXISTS idx_prototype_groups_user ON prototype_groups(user_id, parent_id);
 CREATE INDEX IF NOT EXISTS idx_projects_owner ON projects(owner_id);
@@ -188,6 +260,13 @@ CREATE INDEX IF NOT EXISTS idx_visits_project_date ON project_visits(project_id,
 CREATE INDEX IF NOT EXISTS idx_visits_project_visitor ON project_visits(project_id, visitor_key);
 CREATE INDEX IF NOT EXISTS idx_activity_date ON activity_events(event_date);
 CREATE INDEX IF NOT EXISTS idx_login_logs_created ON login_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_document_groups_user ON document_groups(user_id, parent_id);
+CREATE INDEX IF NOT EXISTS idx_documents_owner ON documents(owner_id);
+CREATE INDEX IF NOT EXISTS idx_documents_department ON documents(department_id);
+CREATE INDEX IF NOT EXISTS idx_documents_group ON documents(group_id);
+CREATE INDEX IF NOT EXISTS idx_document_revisions_doc ON document_revisions(document_id, revision_number);
+CREATE INDEX IF NOT EXISTS idx_document_visits_doc_date ON document_visits(document_id, visit_date);
+CREATE INDEX IF NOT EXISTS idx_document_visits_doc_visitor ON document_visits(document_id, visitor_key);
 `;
 
 export async function runMigrationsAndSeed(
@@ -240,6 +319,18 @@ export async function runMigrationsAndSeed(
       "ALTER TABLE project_revisions ADD COLUMN changelog_file_name TEXT NOT NULL DEFAULT ''",
     );
   }
+
+  const documentCols = new Set(
+    (sqlite.prepare('PRAGMA table_info(documents)').all() as Array<{ name: string }>).map(
+      (c) => c.name,
+    ),
+  );
+  if (documentCols.size > 0 && !documentCols.has('sync_key')) {
+    sqlite.exec('ALTER TABLE documents ADD COLUMN sync_key TEXT');
+  }
+  sqlite.exec(
+    'CREATE INDEX IF NOT EXISTS idx_documents_owner_sync_key ON documents(owner_id, sync_key)',
+  );
 
   const existingUsers = db.select({ id: users.id }).from(users).limit(1).all();
   if (existingUsers.length > 0) return;

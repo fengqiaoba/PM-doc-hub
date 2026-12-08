@@ -27,6 +27,7 @@ import {
   activityEvents,
   categories,
   departments,
+  documents,
   invitations,
   loginLogs,
   projectVisits,
@@ -397,6 +398,10 @@ export function registerAdminRoutes(
     db.update(projects)
       .set({ departmentId: null, updatedAt: now })
       .where(eq(projects.departmentId, id))
+      .run();
+    db.update(documents)
+      .set({ departmentId: null, updatedAt: now })
+      .where(eq(documents.departmentId, id))
       .run();
     db.delete(departments).where(eq(departments.id, id)).run();
 

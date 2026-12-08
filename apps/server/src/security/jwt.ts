@@ -2,6 +2,7 @@ import { SignJWT, jwtVerify } from 'jose';
 
 export const SESSION_COOKIE_NAME = 'pmh_session';
 export const SHARE_COOKIE_PREFIX = 'pmh_share_';
+export const DOC_SHARE_COOKIE_PREFIX = 'pmh_doc_share_';
 
 export interface SessionJwtPayload {
   sub: string;
@@ -11,6 +12,11 @@ export interface SessionJwtPayload {
 
 export interface ShareUnlockPayload {
   projectId: string;
+  shareVersion: number;
+}
+
+export interface DocShareUnlockPayload {
+  documentId: string;
   shareVersion: number;
 }
 
@@ -95,6 +101,35 @@ export async function verifyShareUnlockToken(
     }
     return {
       projectId: payload.projectId,
+      shareVersion: payload.shareVersion,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function signDocShareUnlockToken(
+  payload: DocShareUnlockPayload,
+  secret: string,
+): Promise<string> {
+  return new SignJWT({ documentId: payload.documentId, shareVersion: payload.shareVersion })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('24h')
+    .sign(secretKey(secret));
+}
+
+export async function verifyDocShareUnlockToken(
+  token: string,
+  secret: string,
+): Promise<DocShareUnlockPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, secretKey(secret));
+    if (typeof payload.documentId !== 'string' || typeof payload.shareVersion !== 'number') {
+      return null;
+    }
+    return {
+      documentId: payload.documentId,
       shareVersion: payload.shareVersion,
     };
   } catch {

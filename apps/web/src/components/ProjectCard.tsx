@@ -178,7 +178,7 @@ export function ProjectCard({
 
         {/* Single-Row Color-Coded Asset Version Tags: 原型 / PRD / 迭代 */}
         <div
-          className="flex items-center gap-1.5 flex-nowrap min-w-0 text-[11px] leading-none"
+          className="flex items-center gap-1 flex-nowrap min-w-0 text-[11px] leading-none"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Prototype Tag (Teal) */}
@@ -187,7 +187,7 @@ export function ProjectCard({
             target="_blank"
             rel="noopener noreferrer"
             title={`原型已收录：${project.prototypeFileName || project.entryFile}`}
-            className="inline-flex items-center gap-1 h-[22px] px-2 min-w-0 rounded-[6px] border border-[#0f766e]/25 bg-[#e6f4f1] text-[#0f766e] hover:bg-[#0f766e] hover:text-white transition-colors font-medium whitespace-nowrap"
+            className="inline-flex items-center gap-1 h-[22px] px-1.5 min-w-0 rounded-[6px] border border-[#0f766e]/25 bg-[#e6f4f1] text-[#0f766e] hover:bg-[#0f766e] hover:text-white transition-colors font-medium whitespace-nowrap"
           >
             <span className="shrink-0">原型</span>
             <span className="font-semibold tabular-nums truncate">
@@ -200,7 +200,7 @@ export function ProjectCard({
             <Link
               to={prdUrl}
               title={`PRD 已收录：${project.prdFileName || '需求说明书.md'}`}
-              className="inline-flex items-center gap-1 h-[22px] px-2 min-w-0 rounded-[6px] border border-[#4f46e5]/25 bg-[#eef2ff] text-[#4338ca] hover:bg-[#4338ca] hover:text-white transition-colors font-medium whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 min-w-0 rounded-[6px] border border-[#4f46e5]/25 bg-[#eef2ff] text-[#4338ca] hover:bg-[#4338ca] hover:text-white transition-colors font-medium whitespace-nowrap"
             >
               <span className="shrink-0">PRD</span>
               <span className="font-semibold tabular-nums truncate">
@@ -212,7 +212,7 @@ export function ProjectCard({
               type="button"
               onClick={() => onUpdateProject(project)}
               title="PRD 暂未收录，点击上传"
-              className="inline-flex items-center gap-1 h-[22px] px-2 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] hover:border-solid hover:border-[#4338ca] hover:bg-[#eef2ff] hover:text-[#4338ca] transition-colors font-medium whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] hover:border-solid hover:border-[#4338ca] hover:bg-[#eef2ff] hover:text-[#4338ca] transition-colors font-medium whitespace-nowrap cursor-pointer"
             >
               <span>PRD</span>
               <span>-</span>
@@ -220,7 +220,7 @@ export function ProjectCard({
           ) : (
             <span
               title="PRD 暂未收录"
-              className="inline-flex items-center gap-1 h-[22px] px-2 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] font-medium whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] font-medium whitespace-nowrap"
             >
               <span>PRD</span>
               <span>-</span>
@@ -232,7 +232,7 @@ export function ProjectCard({
             <Link
               to={changelogUrl}
               title={`迭代记录已收录：${project.changelogFileName || '迭代记录.md'}`}
-              className="inline-flex items-center gap-1 h-[22px] px-2 min-w-0 rounded-[6px] border border-[#d97706]/28 bg-[#fff7ed] text-[#b45309] hover:bg-[#b45309] hover:text-white transition-colors font-medium whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 min-w-0 rounded-[6px] border border-[#d97706]/28 bg-[#fff7ed] text-[#b45309] hover:bg-[#b45309] hover:text-white transition-colors font-medium whitespace-nowrap"
             >
               <span className="shrink-0">迭代</span>
               <span className="font-semibold tabular-nums truncate">
@@ -244,7 +244,7 @@ export function ProjectCard({
               type="button"
               onClick={() => onUpdateProject(project)}
               title="迭代记录暂未收录，点击上传"
-              className="inline-flex items-center gap-1 h-[22px] px-2 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] hover:border-solid hover:border-[#b45309] hover:bg-[#fff7ed] hover:text-[#b45309] transition-colors font-medium whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] hover:border-solid hover:border-[#b45309] hover:bg-[#fff7ed] hover:text-[#b45309] transition-colors font-medium whitespace-nowrap cursor-pointer"
             >
               <span>迭代</span>
               <span>-</span>
@@ -252,7 +252,7 @@ export function ProjectCard({
           ) : (
             <span
               title="迭代记录暂未收录"
-              className="inline-flex items-center gap-1 h-[22px] px-2 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] font-medium whitespace-nowrap"
+              className="inline-flex items-center gap-1 h-[22px] px-1.5 shrink-0 rounded-[6px] border border-dashed border-[#d4d0c5] bg-[#f5f4f0] text-[#9a948a] font-medium whitespace-nowrap"
             >
               <span>迭代</span>
               <span>-</span>

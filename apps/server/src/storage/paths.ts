@@ -4,8 +4,25 @@ import path from 'node:path';
 export function ensureDataDirectories(dataDir: string): void {
   fs.mkdirSync(path.join(dataDir, 'db'), { recursive: true });
   fs.mkdirSync(path.join(dataDir, 'prototypes'), { recursive: true });
+  fs.mkdirSync(path.join(dataDir, 'documents'), { recursive: true });
   fs.mkdirSync(path.join(dataDir, 'previews'), { recursive: true });
   fs.mkdirSync(path.join(dataDir, 'backups'), { recursive: true });
+}
+
+export function getDocumentRootDir(dataDir: string, documentId: string): string {
+  return path.join(dataDir, 'documents', documentId);
+}
+
+export function getDocumentCurrentDir(dataDir: string, documentId: string): string {
+  return path.join(dataDir, 'documents', documentId, 'current');
+}
+
+export function getDocumentRevisionDir(
+  dataDir: string,
+  documentId: string,
+  revisionId: string,
+): string {
+  return path.join(dataDir, 'documents', documentId, 'revisions', revisionId);
 }
 
 export function getProjectRootDir(dataDir: string, projectId: string): string {

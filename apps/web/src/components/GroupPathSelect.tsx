@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, Inbox, Search, X } from 'lucide-react';
-import type { PrototypeGroupItem } from '@pm-doc-hub/shared';
 import {
   buildPathTree,
   filterPathOptions,
@@ -12,14 +11,22 @@ import {
 import { GroupFolderIcon } from './GroupFolderIcon';
 import { OverflowTooltip, OverflowTooltipRegion } from './OverflowTooltip';
 
+export interface GroupPathItem {
+  id: string;
+  name: string;
+  parentId: string | null;
+  color: string;
+  sortOrder: number;
+}
+
 interface GroupPathSelectProps {
-  groups: PrototypeGroupItem[];
+  groups: GroupPathItem[];
   value: string;
   onChange: (groupId: string) => void;
   placeholder?: string;
 }
 
-export type GroupTreeOption = PathTreeNode<PrototypeGroupItem>;
+export type GroupTreeOption = PathTreeNode<GroupPathItem>;
 
 export function filterGroupOptions(
   flatOptions: GroupTreeOption[],

@@ -1,3 +1,33 @@
+import type { DocumentFileFormat } from './constants.js';
+
+export function resolveDocumentFormat(fileName: string): DocumentFileFormat | null {
+  const lower = fileName.trim().toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  if (dotIdx < 0) return null;
+  const ext = lower.slice(dotIdx);
+  switch (ext) {
+    case '.md':
+    case '.markdown':
+      return 'md';
+    case '.txt':
+      return 'txt';
+    case '.doc':
+      return 'doc';
+    case '.docx':
+      return 'docx';
+    case '.ppt':
+      return 'ppt';
+    case '.pptx':
+      return 'pptx';
+    case '.xls':
+      return 'xls';
+    case '.xlsx':
+      return 'xlsx';
+    default:
+      return null;
+  }
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

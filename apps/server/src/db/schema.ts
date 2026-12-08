@@ -197,6 +197,90 @@ export const loginLogs = sqliteTable('login_logs', {
   createdAt: text('created_at').notNull(),
 });
 
+// 13. document_groups
+export const documentGroups = sqliteTable('document_groups', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  parentId: text('parent_id'),
+  color: text('color').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+// 14. documents
+export const documents = sqliteTable('documents', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  departmentId: text('department_id').references(() => departments.id, { onDelete: 'set null' }),
+  groupId: text('group_id').references(() => documentGroups.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  fileName: text('file_name').notNull(),
+  format: text('format').notNull(), // md | txt | doc | docx | ppt | pptx | xls | xlsx
+  mimeType: text('mime_type').notNull().default('application/octet-stream'),
+  version: text('version').notNull().default('v1.0'),
+  sizeBytes: integer('size_bytes').notNull().default(0),
+  currentRevisionNumber: integer('current_revision_number').notNull().default(1),
+  previewExcerpt: text('preview_excerpt').notNull().default(''),
+  previewMetaJson: text('preview_meta_json').notNull().default(''),
+  textContent: text('text_content').notNull().default(''),
+  hasPdfPreview: integer('has_pdf_preview', { mode: 'boolean' }).notNull().default(false),
+  shareEnabled: integer('share_enabled', { mode: 'boolean' }).notNull().default(false),
+  shareCode: text('share_code').notNull().unique(),
+  sharePasswordEnc: text('share_password_enc'),
+  shareExpiresAt: text('share_expires_at'),
+  shareVersion: integer('share_version').notNull().default(1),
+  syncKey: text('sync_key'),
+  pv: integer('pv').notNull().default(0),
+  uv: integer('uv').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+// 15. document_revisions
+export const documentRevisions = sqliteTable('document_revisions', {
+  id: text('id').primaryKey(),
+  documentId: text('document_id')
+    .notNull()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  revisionNumber: integer('revision_number').notNull(),
+  action: text('action').notNull().default('update'), // create | update | restore
+  restoredFromRevisionId: text('restored_from_revision_id'),
+  restoredFromRevisionNumber: integer('restored_from_revision_number'),
+  operatorId: text('operator_id').references(() => users.id, { onDelete: 'set null' }),
+  operatorName: text('operator_name').notNull().default('系统'),
+  note: text('note').notNull().default(''),
+  fileName: text('file_name').notNull(),
+  format: text('format').notNull(),
+  mimeType: text('mime_type').notNull().default('application/octet-stream'),
+  version: text('version').notNull().default(''),
+  sizeBytes: integer('size_bytes').notNull().default(0),
+  previewExcerpt: text('preview_excerpt').notNull().default(''),
+  previewMetaJson: text('preview_meta_json').notNull().default(''),
+  textContent: text('text_content').notNull().default(''),
+  hasPdfPreview: integer('has_pdf_preview', { mode: 'boolean' }).notNull().default(false),
+  createdAt: text('created_at').notNull(),
+});
+
+// 16. document_visits
+export const documentVisits = sqliteTable('document_visits', {
+  id: text('id').primaryKey(),
+  documentId: text('document_id')
+    .notNull()
+    .references(() => documents.id, { onDelete: 'cascade' }),
+  visitorKey: text('visitor_key').notNull(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  source: text('source').notNull().default('workspace'), // workspace | share | revision
+  visitDate: text('visit_date').notNull(), // YYYY-MM-DD
+  createdAt: text('created_at').notNull(),
+});
+
 export const schema = {
   departments,
   users,
@@ -210,4 +294,8 @@ export const schema = {
   projectVisits,
   activityEvents,
   loginLogs,
+  documentGroups,
+  documents,
+  documentRevisions,
+  documentVisits,
 };

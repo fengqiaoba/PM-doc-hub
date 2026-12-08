@@ -20,9 +20,44 @@ export interface SyncStatusProject {
   updatedAt: string;
 }
 
+export interface SyncStatusDocument {
+  id: string;
+  name: string;
+  syncKey: string;
+  fileName: string;
+  format: string;
+  version: string;
+  groupId: string | null;
+  currentRevisionNumber: number;
+  updatedAt: string;
+}
+
 export interface SyncStatusResponse {
   user: SyncStatusUser;
   projects: SyncStatusProject[];
+  documents?: SyncStatusDocument[];
+}
+
+export class UnsupportedRemoteDocumentsError extends Error {
+  constructor(message = '远端服务尚未升级文档管理同步接口') {
+    super(message);
+    this.name = 'UnsupportedRemoteDocumentsError';
+  }
+}
+
+export interface UpsertDocumentPayload {
+  syncKey: string;
+  name: string;
+  description?: string;
+  groupId: string | null;
+  version?: string;
+  note?: string;
+  adoptByNameAndGroup?: boolean;
+  file?: {
+    fileName: string;
+    mimeType: string;
+    buffer: Buffer;
+  } | null;
 }
 
 export interface RemoteProjectDetail {
@@ -87,6 +122,10 @@ export class PmSyncClient {
 
   getProjectPreviewUrl(projectId: string): string {
     return `${this.baseUrl}/p/${projectId}/`;
+  }
+
+  getDocumentPreviewUrl(documentId: string): string {
+    return `${this.baseUrl}/documents/${documentId}`;
   }
 
   async getStatus(): Promise<SyncStatusResponse> {
@@ -243,6 +282,99 @@ export class PmSyncClient {
     const res = await fetch(downloadUrl, { headers: this.headers() });
     if (!res.ok) {
       throw new Error(await this.parseError(res, '下载原型文件失败'));
+    }
+    const contentType = res.headers.get('content-type') || 'application/octet-stream';
+    const arrayBuf = await res.arrayBuffer();
+    return { buffer: Buffer.from(arrayBuf), contentType };
+  }
+
+  async ensureDocumentGroupPath(
+    pathSegments: string[],
+    colors?: string[],
+  ): Promise<string | null> {
+    if (pathSegments.length === 0) return null;
+    const res = await fetch(`${this.baseUrl}/api/sync/document-groups/ensure`, {
+      method: 'POST',
+      headers: this.headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        pathSegments,
+        ...(colors && colors.length > 0 ? { colors } : {}),
+      }),
+    });
+    if (res.status === 404) {
+      throw new UnsupportedRemoteDocumentsError();
+    }
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '自动创建/对齐文档分组失败'));
+    }
+    const data = (await res.json()) as { groupId: string | null };
+    return data.groupId;
+  }
+
+  async upsertDocument(payload: UpsertDocumentPayload): Promise<{
+    action: 'created' | 'updated' | 'meta_updated' | 'adopted';
+    documentId: string;
+    revisionNumber: number;
+    version: string;
+    updatedAt: string;
+  }> {
+    const form = new FormData();
+    form.append('syncKey', payload.syncKey);
+    form.append('name', payload.name);
+    form.append('groupId', payload.groupId ?? '');
+    if (payload.description !== undefined) {
+      form.append('description', payload.description);
+    }
+    if (payload.version !== undefined) {
+      form.append('version', payload.version);
+    }
+    if (payload.note) {
+      form.append('note', payload.note);
+    }
+    if (payload.adoptByNameAndGroup) {
+      form.append('adoptByNameAndGroup', '1');
+    }
+    if (payload.file) {
+      form.append(
+        'file',
+        new Blob([Uint8Array.from(payload.file.buffer)], { type: payload.file.mimeType }),
+        payload.file.fileName,
+      );
+    }
+
+    const res = await fetch(`${this.baseUrl}/api/sync/documents/upsert`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: form,
+    });
+    if (res.status === 404) {
+      throw new UnsupportedRemoteDocumentsError();
+    }
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '上传同步文档失败'));
+    }
+    const data = (await res.json()) as {
+      action: 'created' | 'updated' | 'meta_updated' | 'adopted';
+      item: { id: string; currentRevisionNumber: number; version: string; updatedAt: string };
+    };
+    return {
+      action: data.action,
+      documentId: data.item.id,
+      revisionNumber: data.item.currentRevisionNumber,
+      version: data.item.version,
+      updatedAt: data.item.updatedAt,
+    };
+  }
+
+  async downloadDocumentFile(documentId: string): Promise<{ buffer: Buffer; contentType: string }> {
+    const res = await fetch(`${this.baseUrl}/api/documents/${documentId}/file`, {
+      headers: this.headers(),
+    });
+    if (res.status === 404) {
+      throw new UnsupportedRemoteDocumentsError();
+    }
+    if (!res.ok) {
+      throw new Error(await this.parseError(res, '下载远端文档文件失败'));
     }
     const contentType = res.headers.get('content-type') || 'application/octet-stream';
     const arrayBuf = await res.arrayBuffer();

@@ -246,7 +246,7 @@ export function SquarePage() {
       </header>
 
       {/* Row 2: Two-Column Body */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[232px_minmax(0,1fr)] overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[264px_minmax(0,1fr)] overflow-hidden">
         <aside
           data-no-cooldown
           className="hidden md:flex flex-col min-h-0 border-r border-[#ece9e1] bg-[#fcfbf9]"
@@ -362,7 +362,7 @@ export function SquarePage() {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 @container">
             {loading ? (
               <div className="h-full flex items-center justify-center text-[13.5px] text-[#9a948a]">
                 正在加载公开广场...
@@ -372,7 +372,7 @@ export function SquarePage() {
                 当前分类下暂无公开原型
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-[14px]">
+              <div className="grid grid-cols-1 @[520px]:grid-cols-2 @[780px]:grid-cols-3 @[1020px]:grid-cols-4 gap-[14px]">
                 {data.items.map((p) => (
                   <ProjectCard
                     key={p.id}

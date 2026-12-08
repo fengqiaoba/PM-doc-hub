@@ -26,7 +26,7 @@ interface DepartmentTreeProps {
   departments: DepartmentItem[];
   selectedId: string;
   onSelect: (id: string) => void;
-  countMode?: 'projects' | 'users';
+  countMode?: 'projects' | 'documents' | 'users';
   totalCount?: number;
   unassignedCount?: number;
   unassignedLabel?: string;
@@ -55,7 +55,11 @@ export function DepartmentTree({
   const subtreeCounts = useMemo(
     () =>
       computeSubtreeCounts(tree, (node) =>
-        countMode === 'users' ? (node.userCount ?? 0) : (node.projectCount ?? 0),
+        countMode === 'users'
+          ? (node.userCount ?? 0)
+          : countMode === 'documents'
+            ? (node.documentCount ?? 0)
+            : (node.projectCount ?? 0),
       ),
     [tree, countMode],
   );

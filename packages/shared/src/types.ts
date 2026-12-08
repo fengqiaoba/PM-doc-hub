@@ -1,5 +1,6 @@
 import type {
   ActivityType,
+  DocumentFileFormat,
   DocumentKind,
   PreviewStatus,
   ProjectVisibility,
@@ -17,6 +18,7 @@ export interface DepartmentItem {
   updatedAt: string;
   userCount?: number;
   projectCount?: number;
+  documentCount?: number;
 }
 
 export interface UserSummary {
@@ -261,6 +263,111 @@ export interface AnalyticsOverviewResponse {
     actorName: string;
     createdAt: string;
   }>;
+}
+
+export interface DocumentGroupItem {
+  id: string;
+  userId: string;
+  name: string;
+  parentId: string | null;
+  color: string;
+  sortOrder: number;
+  documentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentPreviewMeta {
+  kind: 'markdown' | 'text' | 'table' | 'slides' | 'word';
+  lines?: string[];
+  sheetName?: string;
+  sheetCount?: number;
+  headers?: string[];
+  rows?: string[][];
+  slideCount?: number;
+  firstSlideTitle?: string;
+  firstSlideBullets?: string[];
+  wordCount?: number;
+}
+
+export interface DocumentItem {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerUsername: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  groupId: string | null;
+  groupName: string | null;
+  name: string;
+  description: string;
+  fileName: string;
+  format: DocumentFileFormat;
+  mimeType: string;
+  version: string;
+  sizeBytes: number;
+  currentRevisionNumber: number;
+  previewExcerpt: string;
+  previewMeta: DocumentPreviewMeta | null;
+  hasPdfPreview: boolean;
+  shareEnabled: boolean;
+  shareCode: string;
+  shareHasPassword: boolean;
+  shareExpiresAt: string | null;
+  shareVersion: number;
+  syncKey: string | null;
+  pv: number;
+  uv: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentShareDetail {
+  documentId: string;
+  shareEnabled: boolean;
+  shareCode: string;
+  sharePath: string;
+  shareHasPassword: boolean;
+  sharePassword: string | null;
+  shareExpiresAt: string | null;
+  shareVersion: number;
+}
+
+export interface DocumentRevisionItem {
+  id: string;
+  documentId: string;
+  revisionNumber: number;
+  action: RevisionAction;
+  restoredFromRevisionId: string | null;
+  restoredFromRevisionNumber: number | null;
+  operatorId: string | null;
+  operatorName: string;
+  note: string;
+  fileName: string;
+  format: DocumentFileFormat;
+  version: string;
+  sizeBytes: number;
+  hasPdfPreview: boolean;
+  createdAt: string;
+}
+
+export interface DocumentDetailResponse {
+  document: DocumentItem;
+  canManage: boolean;
+  revisions: DocumentRevisionItem[];
+  activeRevisionId: string | null;
+  activeRevisionNumber: number;
+  activeFileName: string;
+  activeFormat: DocumentFileFormat;
+  activeVersion: string;
+  activeSizeBytes: number;
+  activeUpdatedAt: string;
+  hasPdfPreview: boolean;
+  textContent: string;
+  rawFileUrl: string;
+  pdfPreviewUrl: string | null;
+  downloadUrl: string;
+  libreOfficeAvailable: boolean;
 }
 
 export interface PaginatedResult<T> {

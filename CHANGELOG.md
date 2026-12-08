@@ -2,6 +2,26 @@
 
 本项目遵循 [语义化版本 2.0.0](./docs/VERSIONING.md) 规范。
 
+## [1.3.0] - 2026-12-08
+
+### 新增
+- **独立「文档管理」模块（我的文档 / 部门文档）**：
+  - 左侧主导航新增与「原型管理 / 系统管理」同级的 **文档管理** 入口（包含 **我的文档** `/documents` 与 **部门文档** `/department-documents`，不设公开广场）；
+  - 后端独立新增 `document_groups`、`documents`、`document_revisions` 与 `document_visits` 四张表及平滑迁移，支持多级彩色文档分组树、卡片/列表切换、按格式/分享状态筛选、关键词检索、历史版本预览与一键回滚、Markdown/TXT 版本行级 Diff 对比、外链密码/有效期分享页（`/d/:shareCode`）及 PV/UV 统计，并与原型共用个人存储配额。
+- **8 种常用文档上传与混合方案 C 在线预览**：
+  - 支持 `.md` / `.markdown` / `.txt` / `.doc` / `.docx` / `.ppt` / `.pptx` / `.xls` / `.xlsx`（单文件最大 50 MB）上传；
+  - 卡片顶部提供**微型首屏内容预览**（上传同步抽取 Markdown 首屏排版、TXT 带行号文本、Word 摘要、Excel 首表迷你网格、PPT 首页标题与页数），点击卡片统一进入独立 **文档预览页**（`/documents/:id`）；
+  - 在线预览覆盖全格式：Markdown 排版/源码双视图与目录大纲、TXT 带行号搜索、DOCX 前端 `docx-preview` 高保真排版、XLS/XLSX 多 Sheet 交互表格、PPTX 幻灯片逐页与插图备注浏览；旧版二进制 `.doc`/`.ppt` 采用混合渐进策略（环境存在 LibreOffice 时自动转 PDF 预览，未安装时自动提取正文阅读并支持原文件下载）。
+- **`pm-sync` 独立文档双端增量同步**：
+  - 服务端新增 `POST /api/sync/document-groups/ensure`、`POST /api/sync/documents/upsert`（支持首次建档、内容变更发新版、元信息更新及存量文档绑定）并在 `GET /api/sync/status` 返回已绑定文档清单；
+  - CLI 新增 `~/.pm-sync/documents.json` 全局独立文档清单与 `pm-sync docs list / add / remove / push / pull` 子命令，同时融入 `pm-sync push --all` / `pm-sync sync` 流程（按 SHA-256 指纹仅推送变更文档，并对未升级文档接口的远端自动优雅跳过），补充服务端与 CLI 集成测试。
+
+### 优化
+- **卡片网格容器查询自适应**：为我的原型、部门原型、公开广场、我的文档与部门文档统一引入 `@container` 响应式列数与 `264px` 侧栏宽度，并微调原型卡片版本徽章间距以提升窄屏可读性。
+
+### 修复
+- **中文文档名下载响应头兼容**：修复流式下载接口 `Content-Disposition` 在包含非 ASCII 中文文件名时的 RFC 5987 编码兼容问题，统一提供安全 ASCII 回退名与 `filename*=UTF-8''` 完整文件名。
+
 ## [1.2.0] - 2026-12-07
 
 ### 新增

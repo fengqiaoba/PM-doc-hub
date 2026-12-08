@@ -166,9 +166,17 @@ export const updateProjectMetaSchema = z.object({
   changelogVersion: z.string().trim().max(32).optional(),
 });
 
+export const updateDocumentMetaSchema = z.object({
+  name: z.string().trim().min(1, '请输入文档名称').max(160).optional(),
+  description: z.string().trim().max(1000).optional(),
+  groupId: z.string().trim().nullable().optional(),
+  version: z.string().trim().max(32).optional(),
+});
+
 export const syncEnsureGroupsSchema = z.object({
   pathSegments: z.array(z.string().trim().min(1).max(64)).min(1).max(8),
   color: z.string().regex(hexColorRegex).optional(),
+  colors: z.array(optionalHexColor).max(8).optional(),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

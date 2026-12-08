@@ -5,8 +5,11 @@ import { ToastProvider } from './components/Toast';
 import { AuthProvider, useAuth } from './lib/auth';
 import { getBasePath } from './lib/api';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { DepartmentDocumentsPage } from './pages/DepartmentDocumentsPage';
 import { DepartmentPage } from './pages/DepartmentPage';
 import { DocumentReaderPage } from './pages/DocumentReaderPage';
+import { DocumentSharePage } from './pages/DocumentSharePage';
+import { DocumentsPage } from './pages/DocumentsPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProjectDocumentsIndexPage } from './pages/ProjectDocumentsIndexPage';
@@ -14,6 +17,7 @@ import { ProjectsPage } from './pages/ProjectsPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ShareGatePage } from './pages/ShareGatePage';
 import { SquarePage } from './pages/SquarePage';
+import { StandaloneDocumentPreviewPage } from './pages/StandaloneDocumentPreviewPage';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminInvitationsPage } from './pages/admin/AdminInvitationsPage';
@@ -95,12 +99,37 @@ export function App() {
               }
             />
             <Route path="/share-gate/:shareCode" element={<ShareGatePage />} />
+            <Route path="/d/:shareCode" element={<DocumentSharePage />} />
 
             <Route
               path="/projects"
               element={
                 <ProtectedShell>
                   <ProjectsPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/documents"
+              element={
+                <ProtectedShell>
+                  <DocumentsPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/department-documents"
+              element={
+                <ProtectedShell>
+                  <DepartmentDocumentsPage />
+                </ProtectedShell>
+              }
+            />
+            <Route
+              path="/documents/:id"
+              element={
+                <ProtectedShell>
+                  <StandaloneDocumentPreviewPage />
                 </ProtectedShell>
               }
             />
