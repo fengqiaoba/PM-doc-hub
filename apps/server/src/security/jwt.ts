@@ -1,4 +1,4 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { SignJWT, errors, jwtVerify, type JWTPayload } from 'jose';
 
 export const SESSION_COOKIE_NAME = 'pmh_session';
 export const SHARE_COOKIE_PREFIX = 'pmh_share_';
@@ -158,57 +158,86 @@ export async function verifyCaptchaToken(
   }
 }
 
+export type PrototypeGrantVerifyResult =
+  | { status: 'valid'; grant: PrototypeGrantPayload }
+  | { status: 'expired'; grant: PrototypeGrantPayload }
+  | { status: 'invalid' };
+
+function parsePrototypeGrantPayload(payload: JWTPayload): PrototypeGrantPayload | null {
+  if (payload.purpose !== 'prototype_grant') return null;
+  if (typeof payload.projectId !== 'string') return null;
+
+  if (payload.kind === 'project') {
+    const userId = typeof payload.userId === 'string' ? payload.userId : null;
+    return { kind: 'project', projectId: payload.projectId, userId };
+  }
+  if (payload.kind === 'revision') {
+    if (typeof payload.revisionId !== 'string') return null;
+    const userId = typeof payload.userId === 'string' ? payload.userId : null;
+    return {
+      kind: 'revision',
+      projectId: payload.projectId,
+      revisionId: payload.revisionId,
+      userId,
+    };
+  }
+  if (payload.kind === 'share') {
+    if (typeof payload.shareCode !== 'string' || typeof payload.shareVersion !== 'number') {
+      return null;
+    }
+    return {
+      kind: 'share',
+      projectId: payload.projectId,
+      shareCode: payload.shareCode,
+      shareVersion: payload.shareVersion,
+    };
+  }
+  return null;
+}
+
 export async function signPrototypeGrantToken(
   payload: PrototypeGrantPayload,
   secret: string,
-  expiresIn = '2h',
+  expiresIn?: string | number | null,
 ): Promise<string> {
-  return new SignJWT({
+  const jwt = new SignJWT({
     purpose: 'prototype_grant',
     ...payload,
   })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
-    .setIssuedAt()
-    .setExpirationTime(expiresIn)
-    .sign(secretKey(secret));
+    .setIssuedAt();
+
+  if (expiresIn !== undefined && expiresIn !== null && expiresIn !== '') {
+    jwt.setExpirationTime(expiresIn);
+  }
+
+  return jwt.sign(secretKey(secret));
+}
+
+export async function verifyPrototypeGrantTokenWithStatus(
+  token: string,
+  secret: string,
+): Promise<PrototypeGrantVerifyResult> {
+  try {
+    const { payload } = await jwtVerify(token, secretKey(secret));
+    const grant = parsePrototypeGrantPayload(payload);
+    if (!grant) return { status: 'invalid' };
+    return { status: 'valid', grant };
+  } catch (err) {
+    if (err instanceof errors.JWTExpired) {
+      const grant = parsePrototypeGrantPayload(err.payload);
+      if (grant) {
+        return { status: 'expired', grant };
+      }
+    }
+    return { status: 'invalid' };
+  }
 }
 
 export async function verifyPrototypeGrantToken(
   token: string,
   secret: string,
 ): Promise<PrototypeGrantPayload | null> {
-  try {
-    const { payload } = await jwtVerify(token, secretKey(secret));
-    if (payload.purpose !== 'prototype_grant') return null;
-    if (typeof payload.projectId !== 'string') return null;
-
-    if (payload.kind === 'project') {
-      const userId = typeof payload.userId === 'string' ? payload.userId : null;
-      return { kind: 'project', projectId: payload.projectId, userId };
-    }
-    if (payload.kind === 'revision') {
-      if (typeof payload.revisionId !== 'string') return null;
-      const userId = typeof payload.userId === 'string' ? payload.userId : null;
-      return {
-        kind: 'revision',
-        projectId: payload.projectId,
-        revisionId: payload.revisionId,
-        userId,
-      };
-    }
-    if (payload.kind === 'share') {
-      if (typeof payload.shareCode !== 'string' || typeof payload.shareVersion !== 'number') {
-        return null;
-      }
-      return {
-        kind: 'share',
-        projectId: payload.projectId,
-        shareCode: payload.shareCode,
-        shareVersion: payload.shareVersion,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  const result = await verifyPrototypeGrantTokenWithStatus(token, secret);
+  return result.status === 'valid' ? result.grant : null;
 }

@@ -2,8 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import AdmZip from 'adm-zip';
+import { decodeJwt } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type ServerInstance } from '../src/app.js';
+import {
+  signPrototypeGrantToken,
+  verifyPrototypeGrantTokenWithStatus,
+} from '../src/security/jwt.js';
 
 function buildMultipartPayload(
   fields: Record<string, string>,
@@ -811,6 +816,71 @@ describe('PM Doc Hub server integration', () => {
       headers: { cookie: adminCookie, origin: 'null' },
     });
     expect(sandboxApiAttempt.statusCode).toBe(403);
+
+    // 6. Newly issued prototype grant tokens are permanent (no exp claim)
+    for (const url of [privEntryUrl, revEntryUrl, shareUrl]) {
+      const match = url.match(/^\/_proto\/([^/]+)\//);
+      expect(match).toBeTruthy();
+      const decoded = decodeJwt(match![1]!);
+      expect(decoded.exp).toBeUndefined();
+    }
+
+    // 7. Legacy expired tokens auto-redirect HTML navigations back to original entry, while rejecting subresources & tampered tokens
+    const pastExp = Math.floor(Date.now() / 1000) - 60;
+    const expiredProjectToken = await signPrototypeGrantToken(
+      { kind: 'project', projectId: project.id, userId: null },
+      server.config.jwtSecret,
+      pastExp,
+    );
+    const expiredRevToken = await signPrototypeGrantToken(
+      { kind: 'revision', projectId: project.id, revisionId: rev1Id, userId: null },
+      server.config.jwtSecret,
+      pastExp,
+    );
+    const expiredShareToken = await signPrototypeGrantToken(
+      { kind: 'share', projectId: project.id, shareCode, shareVersion: 1 },
+      server.config.jwtSecret,
+      pastExp,
+    );
+
+    const statusCheck = await verifyPrototypeGrantTokenWithStatus(
+      expiredProjectToken,
+      server.config.jwtSecret,
+    );
+    expect(statusCheck.status).toBe('expired');
+
+    const expProjHtml = await server.app.inject({
+      method: 'GET',
+      url: `/_proto/${expiredProjectToken}/index.html?tab=overview`,
+    });
+    expect(expProjHtml.statusCode).toBe(302);
+    expect(expProjHtml.headers.location).toBe(`/p/${project.id}/index.html?tab=overview`);
+
+    const expRevHtml = await server.app.inject({
+      method: 'GET',
+      url: `/_proto/${expiredRevToken}/index.html`,
+    });
+    expect(expRevHtml.statusCode).toBe(302);
+    expect(expRevHtml.headers.location).toBe(`/r/${rev1Id}/index.html`);
+
+    const expShareHtml = await server.app.inject({
+      method: 'GET',
+      url: `/_proto/${expiredShareToken}/index.html`,
+    });
+    expect(expShareHtml.statusCode).toBe(302);
+    expect(expShareHtml.headers.location).toBe(`/s/${shareCode}/index.html`);
+
+    const expSubresource = await server.app.inject({
+      method: 'GET',
+      url: `/_proto/${expiredProjectToken}/assets/app.js`,
+    });
+    expect(expSubresource.statusCode).toBe(403);
+
+    const tamperedHtml = await server.app.inject({
+      method: 'GET',
+      url: `/_proto/${expiredProjectToken}tampered/index.html`,
+    });
+    expect(tamperedHtml.statusCode).toBe(403);
   });
 
   it('preserves current entry on failed update and rejects missing snapshots on restore & history download', async () => {

@@ -14,8 +14,9 @@ import {
   SHARE_COOKIE_PREFIX,
   signPrototypeGrantToken,
   signShareUnlockToken,
-  verifyPrototypeGrantToken,
+  verifyPrototypeGrantTokenWithStatus,
   verifyShareUnlockToken,
+  type PrototypeGrantPayload,
 } from '../security/jwt.js';
 import { recordProjectVisit } from '../services/project-service.js';
 import {
@@ -51,6 +52,30 @@ function streamSandboxedPrototypeFile(
   reply.header('Access-Control-Allow-Origin', '*');
   reply.header('Vary', 'Origin');
   return reply.send(fs.createReadStream(fullPath));
+}
+
+function buildPrototypeEntryFallbackUrl(
+  bp: string,
+  grant: PrototypeGrantPayload,
+  wildcardPath: string | undefined,
+  rawUrl: string | undefined,
+): string {
+  const trimmed = (wildcardPath || '').replace(/^\/+/, '');
+  const segments = trimmed.split('/').filter(Boolean);
+  const hasUnsafeSegment = segments.some(
+    (seg) => seg === '.' || seg === '..' || seg.includes('\\'),
+  );
+  const encodedTail = hasUnsafeSegment ? '' : encodeRelativePath(trimmed);
+  const qIndex = (rawUrl || '').indexOf('?');
+  const querySuffix = qIndex >= 0 ? (rawUrl || '').slice(qIndex) : '';
+
+  if (grant.kind === 'project') {
+    return `${bp}/p/${encodeURIComponent(grant.projectId)}/${encodedTail}${querySuffix}`;
+  }
+  if (grant.kind === 'revision') {
+    return `${bp}/r/${encodeURIComponent(grant.revisionId)}/${encodedTail}${querySuffix}`;
+  }
+  return `${bp}/s/${encodeURIComponent(grant.shareCode)}/${encodedTail}${querySuffix}`;
 }
 
 function encodeRelativePath(relPath: string): string {
@@ -234,11 +259,27 @@ export function registerGatewayRoutes(
     grantToken: string,
     wildcardPath: string | undefined,
   ) => {
-    const grant = await verifyPrototypeGrantToken(grantToken, config.jwtSecret);
-    if (!grant) {
+    const wantsHtml =
+      !wildcardPath ||
+      /\.html?$/i.test(wildcardPath) ||
+      (request.headers.accept || '').includes('text/html');
+
+    const verified = await verifyPrototypeGrantTokenWithStatus(grantToken, config.jwtSecret);
+    if (verified.status === 'expired') {
+      if (wantsHtml) {
+        reply.header('Cache-Control', 'no-store');
+        reply.header('Referrer-Policy', 'no-referrer');
+        return reply.redirect(
+          buildPrototypeEntryFallbackUrl(bp, verified.grant, wildcardPath, request.url),
+        );
+      }
+      return reply.code(403).send({ error: '原型访问凭证已过期，请刷新页面或从原入口重新打开' });
+    }
+    if (verified.status !== 'valid') {
       return reply.code(403).send({ error: '原型访问凭证无效或已过期，请从原入口重新打开' });
     }
 
+    const { grant } = verified;
     const project = db.select().from(projects).where(eq(projects.id, grant.projectId)).get();
     if (!project) {
       return reply.code(404).send({ error: '项目不存在' });
@@ -246,10 +287,6 @@ export function registerGatewayRoutes(
 
     let rootDir: string;
     let defaultEntry: string;
-    const wantsHtml =
-      !wildcardPath ||
-      /\.html?$/i.test(wildcardPath) ||
-      (request.headers.accept || '').includes('text/html');
 
     if (grant.kind === 'project') {
       if (grant.userId) {
